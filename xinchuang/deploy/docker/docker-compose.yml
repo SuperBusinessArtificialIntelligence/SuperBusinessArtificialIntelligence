@@ -1,0 +1,53 @@
+﻿version: "3.8"
+
+# Super Business Artificial Intelligence 信创部署 compose
+# 用法：docker compose up -d --build
+# 后端数据库经 Spring 松弛绑定环境变量 SPRING_DATASOURCE_DRUID_* 注入
+# DB_HOST 默认 host.docker.internal（经 extra_hosts 指向宿主机 MySQL）；生产改为实际 DB 主机
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    container_name: sbai-ai-startup
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_DRUID_URL=jdbc:mysql://${DB_HOST:-host.docker.internal}:${DB_PORT:-3306}/sbai_master?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      - SPRING_DATASOURCE_DRUID_USERNAME=${DB_USERNAME:-root}
+      - SPRING_DATASOURCE_DRUID_PASSWORD=${DB_PASSWORD:-password}
+      - TZ=Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  formdata:
+    build:
+      context: ..
+      dockerfile: docker/formdata.Dockerfile
+    container_name: sbai-formdata
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_URL=jdbc:mysql://${DB_HOST:-host.docker.internal}:${DB_PORT:-3306}/dafengqi?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_USERNAME=${DB_USERNAME:-root}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_MASTER_PASSWORD=${DB_PASSWORD:-password}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_ANALYSIS_URL=jdbc:postgresql://${PG_HOST:-host.docker.internal}:${PG_PORT:-5432}/iot_analysis?sslmode=disable
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_ANALYSIS_USERNAME=${PG_USERNAME:-postgres}
+      - SPRING_DATASOURCE_DYNAMIC_DATASOURCE_ANALYSIS_PASSWORD=${PG_PASSWORD:-postgres}
+      - TZ=Asia/Shanghai
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    container_name: sbai-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped

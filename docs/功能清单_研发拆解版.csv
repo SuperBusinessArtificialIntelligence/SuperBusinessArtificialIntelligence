@@ -1,0 +1,190 @@
+﻿功能编号,一级模块,二级模块,功能点,优先级,状态,后端模块,后端Controller,前端路由,前端页面,API模块,验收要点
+HOME-01,首页工作台,路由与入口,登录后重定向与工作台路由,P0,已实现,auth,AuthController,/,dashboard/Home.vue,auth.js,未登录跳 /auth/login
+HOME-02,首页工作台,KPI,KPI 计数卡片（数据源/看板/AI/报告数）,P1,部分实现,多域聚合,多Controller,/,dashboard/Home.vue,多模块,演示数据下数字正确
+HOME-03,首页工作台,监控组件,数据源连接状态组件,P1,部分实现,datasource,DataSourceController,/,dashboard/Home.vue,datasources.js,展示连接健康状态
+HOME-04,首页工作台,监控组件,ETL 任务运行监控组件,P1,部分实现,etl,EtlController,/,dashboard/Home.vue,etl.js,展示运行中/失败任务
+HOME-05,首页工作台,快捷入口,最近访问与收藏快捷入口,P2,部分实现,—,—,/,dashboard/Home.vue,—,记录并回显最近项
+HOME-06,首页工作台,搜索,全局搜索（跨域检索）,P2,规划中,—,—,—,—,—,支持看板/指标/数据源
+DS-01,数据源管理,列表,数据源列表（表格/卡片/筛选）,P0,已实现,datasource,DataSourceController,/datasource,List.vue,datasources.js,分页搜索正确
+DS-02,数据源管理,新建向导,新建向导类型选择,P0,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue,datasources.js,类型分组展示
+DS-03,数据源管理,连接,MySQL 连接配置与测试,P0,已实现,datasource,DataSourceController+JdbcUrlBuilder,/datasource/new/:id?,New.vue,datasources.js,真实连接成功失败提示
+DS-04,数据源管理,连接,PostgreSQL/Oracle/SQL Server,P1,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue,datasources.js,驱动可加载并测试
+DS-05,数据源管理,信创,达梦 DM8 连接,P0,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue,datasources.js,信创库连接冒烟通过
+DS-06,数据源管理,信创,人大金仓 KingbaseES 连接,P0,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue,datasources.js,信创库连接冒烟通过
+DS-07,数据源管理,分析库,ClickHouse/Doris/StarRocks,P1,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue,datasources.js,分析库连接测试
+DS-08,数据源管理,文件,Excel/CSV 文件数据源,P0,已实现,dataentry,ExcelImportController,/data-entry/excel,ExcelImport.vue,excel.js,上传解析入库
+DS-09,数据源管理,元数据,表结构获取与字段预览,P0,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue|Detail.vue,datasources.js,拉取表清单与字段
+DS-10,数据源管理,预览,数据采样预览,P1,已实现,datasource,DataSourceController,/datasource/:id,Detail.vue,datasources.js,返回限量样本行
+DS-11,数据源管理,安全,只读 SQL 执行通道,P0,已实现,datasource,DataSourceController+SqlGuard,依赖调用方,—,datasources.js,拒绝写操作与注入
+DS-12,数据源管理,连接池,连接池与高级选项配置,P1,部分实现,datasource,DataSourceService,/datasource/new/:id?,New.vue,datasources.js,超时与池参数可配
+DS-13,数据源管理,详情,数据源详情（表结构/同步历史）,P1,已实现,datasource,DataSourceController,/datasource/:id,Detail.vue,datasources.js,详情页完整渲染
+DS-14,数据源管理,运维,数据源编辑/删除/标签,P1,已实现,datasource,DataSourceController,/datasource/:id,Detail.vue,datasources.js,删除有二次确认
+DS-15,数据源管理,运维,批量测试/批量删除,P2,规划中,—,—,/datasource,List.vue,—,多选批量操作
+DS-16,数据源管理,扩展,NoSQL（Mongo/Redis/ES）,P2,规划中,—,—,—,—,—,驱动接入
+DS-17,数据源管理,扩展,REST API/GraphQL 数据源,P2,规划中,—,—,—,—,—,凭证与分页拉取
+DS-18,数据源管理,扩展,Kafka/RabbitMQ 数据源,P2,规划中,—,—,—,—,—,消息落地表
+ETL-01,ETL 编排,任务管理,任务列表与状态筛选,P0,已实现,etl,EtlController,/etl,List.vue,etl.js,状态过滤准确
+ETL-02,ETL 编排,任务管理,新建/编辑管道路由,P0,已实现,etl,EtlController,/etl/new|/etl/:id,Editor.vue,etl.js,保存管道定义
+ETL-03,ETL 编排,画布,可视化画布（拖拽/连线/缩放）,P0,已实现,—,—,/etl/:id,Editor.vue,etl.js,DAG 图编辑
+ETL-04,ETL 编排,配置,节点配置面板,P0,已实现,etl,EtlController,/etl/:id,Editor.vue,etl.js,节点参数持久化
+ETL-05,ETL 编排,执行,管道 DAG 真实执行（拓扑排序+SQL）,P0,已实现,etl,EtlController/Service,触发入口,List.vue,etl.js,执行状态与日志回写
+ETL-06,ETL 编排,执行,执行历史与失败重试,P1,已实现,etl,EtlController,/etl,List.vue,etl.js,重试不重复脏写
+ETL-07,ETL 编排,执行,执行日志查看,P1,已实现,etl,EtlController,/etl,List.vue|Editor.vue,etl.js,日志可读
+ETL-08,ETL 编排,调度,Cron 定时调度,P1,部分实现,etl,EtlController,/etl/:id,Editor.vue,etl.js,Cron 表达式生效
+ETL-09,ETL 编排,节点库,处理节点库扩展（去重/合并/采样/UDF）,P1,部分实现,etl,EtlService,/etl/:id,Editor.vue,etl.js,节点类型覆盖文档清单
+ETL-10,ETL 编排,调度,依赖调度（前置任务/数据就绪）,P2,规划中,—,—,—,—,—,DAG 触发依赖
+ETL-11,ETL 编排,调度,API/消息事件触发,P2,规划中,—,—,—,—,—,Webhook 触发
+ETL-12,ETL 编排,监控,资源占用与性能指标监控,P2,规划中,monitor,MonitorController,/etl,List.vue,monitor.js,任务级指标
+OLAP-01,OLAP 分析,工作台,分析工作台（维度/指标面板）,P0,已实现,olap,OlapController,/olap,Workbench.vue,olap.js,面板加载元数据
+OLAP-02,OLAP 分析,查询,数据集查询真实执行,P0,已实现,olap,OlapController/Service,/olap,Workbench.vue,olap.js,返回真实行集
+OLAP-03,OLAP 分析,查询,查询结果图表渲染,P0,已实现,olap,OlapController,/olap,Workbench.vue,olap.js+charts.js,结果转图
+OLAP-04,OLAP 分析,SQL Lab,SQL Lab 执行与结果集,P0,已实现,olap,OlapController,/sql-lab,SqlLab.vue,olap.js,执行与表格展示
+OLAP-05,OLAP 分析,SQL Lab,SQL 语法高亮,P1,已实现,—,—,/sql-lab,SqlLab.vue,—,编辑器高亮
+OLAP-06,OLAP 分析,多维操作,下钻/上卷/切片/旋转,P1,部分实现,olap,OlapService,/olap,Workbench.vue,olap.js,维度操作联动查询
+OLAP-07,OLAP 分析,SQL Lab,SQL 智能提示/补全,P1,规划中,—,—,/sql-lab,SqlLab.vue,—,关键字与表名提示
+OLAP-08,OLAP 分析,SQL Lab,执行计划展示,P2,规划中,—,—,/sql-lab,SqlLab.vue,—,EXPLAIN 解析
+OLAP-09,OLAP 分析,成果,分析保存与分析库,P1,部分实现,olap,OlapController,/olap,Workbench.vue,olap.js,保存可回放
+OLAP-10,OLAP 分析,成果,分析分享链接,P2,规划中,—,—,—,—,—,带权限分享
+OLAP-11,OLAP 分析,性能,查询历史与慢查询分析,P2,规划中,monitor,—,—,—,—,慢查询 TOP N
+AI-01,AI 智能分析,对话,AI 对话主界面（消息流）,P0,已实现,ai,AiController,/ai/chat,Chat.vue,ai.js,多轮对话渲染
+AI-02,AI 智能分析,对话,会话创建/恢复/列表,P0,已实现,ai,AiController,/ai/chat/:sessionId|/ai/history,Chat.vue|History.vue,ai.js,会话持久化
+AI-03,AI 智能分析,NL2SQL,NL2SQL 生成与解释,P0,已实现,ai,NL2SQL Service,/ai/chat,Chat.vue,ai.js,自然语言到SQL到结果
+AI-04,AI 智能分析,NL2SQL,NL2SQL 结果执行与归集,P0,已实现,ai+datasource,只读通道+SqlGuard,/ai/chat,Chat.vue,ai.js,走 SqlGuard
+AI-05,AI 智能分析,图表,对话内智能图表生成,P0,已实现,ai,AiController,/ai/chat,Chat.vue,ai.js+charts.js,一键成图
+AI-06,AI 智能分析,知识库,知识库列表/创建/删除,P0,已实现,knowledge,KnowledgeController,/ai/knowledge-base,KnowledgeBase.vue,knowledge.js,CRUD 可用
+AI-07,AI 智能分析,知识库,知识库文档上传与向量化,P0,已实现,knowledge,KnowledgeController/Service,/ai/knowledge-base,KnowledgeBase.vue,knowledge.js,检索命中
+AI-08,AI 智能分析,RAG,RAG 检索增强问答,P0,已实现,ai+knowledge,检索链路,/ai/chat,Chat.vue,ai.js,引用知识回答
+AI-09,AI 智能分析,模型,模型管理（LLM 工厂）,P0,已实现,ai,AiModelController,/ai/models,Models.vue,aiModels.js,多供应商切换
+AI-10,AI 智能分析,预测,趋势预测,P1,已实现,ai,预测 Service,/ai/chat,Chat.vue,ai.js,数值预测输出
+AI-11,AI 智能分析,洞察,自动洞察（异常/归因）,P1,已实现,ai,洞察 Service,/ai/chat,Chat.vue,ai.js,洞察卡片
+AI-12,AI 智能分析,报告,AI 报告撰写,P1,部分实现,ai+report,Ai+Report,/ai/chat|/reports,Chat.vue|Editor.vue,ai.js+reports.js,生成草稿报告
+AI-13,AI 智能分析,Agent,多 Agent 路由（检测/清洗）,P1,部分实现,ai,Agent Service,/ai/chat,Chat.vue,ai.js,Agent 选择生效
+AI-14,AI 智能分析,会话管理,对话收藏/删除/导出,P1,部分实现,ai,AiController,/ai/history,History.vue,ai.js,导出 Markdown
+AI-15,AI 智能分析,多模态,语音输入,P2,规划中,—,—,—,—,—,ASR 接入
+AI-16,AI 智能分析,多模态,图片理解输入,P2,规划中,—,—,—,—,—,VLM 接入
+AI-17,AI 智能分析,提示词,提示词模板市场,P2,规划中,—,—,—,—,—,模板库
+VIZ-01,可视化编辑,看板,看板列表（我的/共享/最近）,P0,已实现,visual,DashboardController,/visualize,List.vue,dashboards.js,列表加载
+VIZ-02,可视化编辑,看板,新建看板,P0,已实现,visual,DashboardController,/visualize,List.vue,dashboards.js,创建成功
+VIZ-03,可视化编辑,编辑器,拖拽编辑器（组件面板/画布/属性面板）,P0,已实现,—,—,/visualize/edit/:id,Editor.vue,dashboards.js,三栏布局
+VIZ-04,可视化编辑,图表,图表组件挂载与数据绑定,P0,已实现,visual,ChartController,/visualize/edit/:id,Editor.vue,charts.js,绑定数据集
+VIZ-05,可视化编辑,图表,图表真实数据端点 {id}/data,P0,已实现,visual,ChartController,/visualize/view/:id,Editor.vue|Viewer.vue,charts.js,冒烟 200
+VIZ-06,可视化编辑,关联,看板-图表挂载/卸载同步,P0,已实现,visual,DashboardController,/visualize/edit/:id,Editor.vue,dashboards.js,关联关系正确
+VIZ-07,可视化编辑,查看,看板查看模式,P0,已实现,visual,DashboardController,/visualize/view/:id,Viewer.vue,dashboards.js,只读渲染
+VIZ-08,可视化编辑,图表,图表类型清单接口（50+）,P0,已实现,visual,ChartController,/visualize/edit/:id,Editor.vue,charts.js,类型可枚举
+VIZ-09,可视化编辑,样式,样式配置（颜色/字体/图例）,P1,部分实现,—,—,/visualize/edit/:id,Editor.vue 属性面板,charts.js,配置持久化
+VIZ-10,可视化编辑,交互,筛选组件（日期/下拉/搜索）,P1,部分实现,—,—,/visualize/edit/:id,Editor.vue,dashboards.js,全局筛选联动
+VIZ-11,可视化编辑,交互,图表联动与下钻,P1,部分实现,—,—,/visualize/view/:id,Editor.vue|Viewer.vue,charts.js,点击联动
+VIZ-12,可视化编辑,大屏,4K 大屏模式与轮播,P1,已实现,—,—,/visualize/screen,Screen.vue,dashboards.js,3840×2160 自适应
+VIZ-13,可视化编辑,发布,运行时看板列表,P1,已实现,visual,DashboardController,/visualize/runtime,RuntimeList.vue,dashboards.js,发布态列表
+VIZ-14,可视化编辑,地图,地图图表,P1,已实现,visual+viz,Chart+GeocodingController,/visualize/edit/:id,Editor.vue,charts.js+datamap.js,地图渲染
+VIZ-15,可视化编辑,地图,地理编码服务,P1,已实现,viz,GeocodingController,/visualize/edit/:id,Editor.vue,datamap.js,地名转坐标
+VIZ-16,可视化编辑,权限,看板发布与访问权限,P1,部分实现,auth,权限模型,/visualize,Editor.vue,dashboards.js,无权限不可见
+VIZ-17,可视化编辑,统计,访问统计,P2,规划中,—,—,—,—,—,PV/UV
+VIZ-18,可视化编辑,版本,版本管理与回滚,P2,规划中,—,—,—,—,—,版本 diff
+MET-01,指标中心,列表,指标列表与搜索,P1,已实现,metric,MetricController,/metrics,Index.vue,metrics.js,搜索筛选
+MET-02,指标中心,详情,指标详情（公式/来源/粒度）,P1,已实现,metric,MetricController,/metrics/:id,Detail.vue,metrics.js,详情完整
+MET-03,指标中心,CRUD,指标创建/编辑/删除,P1,已实现,metric,MetricController,/metrics,Index.vue,metrics.js,CRUD 通过单测
+MET-04,指标中心,分类,指标分类树,P1,已实现,metric,MetricController,/metrics,Index.vue,metrics.js,多级分类
+MET-05,指标中心,血缘,指标血缘查询,P1,部分实现,metric+governance,LineageController,/metrics/:id,Detail.vue,metrics.js+governance.js,上下游展示
+MET-06,指标中心,质量,指标质量规则与告警,P2,部分实现,governance,QualityController,/metrics/:id,Detail.vue,governance.js,规则可配置
+MET-07,指标中心,影响,指标变更影响分析,P2,规划中,—,—,—,—,—,变更影响面
+GOV-01,数据治理,概览,治理首页概览,P1,已实现,governance,多 Controller,/governance,Index.vue,governance.js,汇总卡片
+GOV-02,数据治理,质量,质量规则管理与执行,P1,已实现,governance,QualityController,/governance/quality,Quality.vue,governance.js,规则执行成功
+GOV-03,数据治理,质量,质量评分,P1,已实现,governance,QualityController/Service,/governance/quality,Quality.vue,governance.js,评分单测覆盖
+GOV-04,数据治理,质量,质量日报/周报/月报,P2,部分实现,governance,QualityController,/governance/quality,Quality.vue,governance.js,报告生成
+GOV-05,数据治理,元数据,元数据采集（库/表/字段）,P1,已实现,governance,MetadataController,/governance/metadata,Metadata.vue,governance.js,采集可触发
+GOV-06,数据治理,元数据,元数据查询/标签/描述维护,P1,已实现,governance,MetadataController,/governance/metadata,Metadata.vue,governance.js,标签 CRUD
+GOV-07,数据治理,血缘,血缘新增/查询/删除,P1,已实现,governance,LineageController,/governance/metadata,Metadata.vue,governance.js,修复 R-09 后 200
+GOV-08,数据治理,血缘,影响分析,P1,已实现,governance,LineageController,/governance/metadata,Metadata.vue,governance.js,影响链路
+GOV-09,数据治理,安全,脱敏规则配置与应用,P1,已实现,governance,MaskingController,/governance/security,Security.vue,governance.js,规则生效
+GOV-10,数据治理,标准,数据标准定义,P2,部分实现,—,—,/governance/standards,Standards.vue,governance.js,标准 CRUD
+GOV-11,数据治理,标准,标准合规检查,P2,规划中,—,—,/governance/standards,Standards.vue,—,检查任务
+GOV-12,数据治理,分级,数据分类分级,P2,规划中,—,—,—,—,—,分级模型
+MAP-01,数据地图,资产,数据资产目录,P1,已实现,governance,DataMapController,/data-map,Index.vue,datamap.js,资产列表
+MAP-02,数据地图,资产,资产搜索,P1,已实现,governance,DataMapController,/data-map,Index.vue,datamap.js,关键词命中
+MAP-03,数据地图,血缘,血缘图谱可视化,P1,部分实现,governance,DataMapController,/data-map,Index.vue,datamap.js+governance.js,图渲染
+MAP-04,数据地图,流向,数据流向,P2,部分实现,governance,DataMapController,/data-map,Index.vue,datamap.js,流向示意
+MAP-05,数据地图,统计,数据分布/增长概览,P2,部分实现,governance,DataMapController,/data-map,Index.vue,datamap.js,统计图
+RPT-01,报告中心,列表,报告列表,P1,已实现,report,ReportController,/reports,List.vue,reports.js,列表加载
+RPT-02,报告中心,编辑器,报告编辑器（图文/图表混排）,P1,已实现,report,ReportController,/reports/edit/:id,Editor.vue,reports.js,保存草稿
+RPT-03,报告中心,生成,报告真实取数生成,P1,已实现,report,ReportController/Service,/reports/edit/:id,Editor.vue,reports.js,generate 返回内容
+RPT-04,报告中心,导出,PDF 导出,P1,已实现,report,ReportController,/reports,List.vue,reports.js,产出真实 PDF
+RPT-05,报告中心,导出,Word 导出,P1,已实现,report,ReportController,/reports,List.vue,reports.js,产出真实 Docx
+RPT-06,报告中心,导出,PPT 导出,P1,已实现,report,ReportController,/reports,List.vue,reports.js,产出真实 Pptx
+RPT-07,报告中心,模板,报告模板 CRUD,P1,已实现,report,ReportTemplateController,模板入口,Editor.vue,reportTemplates.js,模板保存
+RPT-08,报告中心,模板,模板市场（浏览/上架）,P1,已实现,report,TemplateMarketController,/templates,Market.vue,templates.js,市场列表
+RPT-09,报告中心,自动化,定时生成报告,P1,部分实现,report,ReportController,/reports/edit/:id,Editor.vue,reports.js,定时任务
+RPT-10,报告中心,自动化,AI 生成报告,P1,部分实现,ai+report,Ai+Report,/reports/edit/:id,Editor.vue,reports.js+ai.js,AI 草稿
+RPT-11,报告中心,分发,分享与访问统计,P2,规划中,—,—,—,—,—,链接分享
+EMB-01,嵌入式 BI,应用,嵌入应用列表,P1,已实现,integration/embed,EmbedController,/embed,Index.vue,embed.js,应用列表
+EMB-02,嵌入式 BI,应用,应用创建与配置,P1,已实现,integration/embed,EmbedController,/embed,Index.vue,embed.js,配置保存
+EMB-03,嵌入式 BI,安全,EmbedToken 签发与校验,P1,已实现,integration/embed,EmbedController/Service,/embed,Index.vue,embed.js,Token 单测覆盖
+EMB-04,嵌入式 BI,集成,嵌入代码生成（iframe/SDK）,P1,部分实现,integration/embed,EmbedController,/embed,Index.vue,embed.js,代码片段可复制
+EMB-05,嵌入式 BI,安全,域名白名单,P1,部分实现,integration/embed,EmbedService,/embed,Index.vue,embed.js,非白名单拒绝
+EMB-06,嵌入式 BI,配置,嵌入主题/功能开关,P2,规划中,—,—,—,—,—,参数化主题
+MOB-01,移动端,H5,H5 响应式布局适配,P1,部分实现,—,—,—,布局断点,—,手机可看板
+MOB-02,移动端,IM,IM 消息卡片看数,P1,已实现,integration/im,ImController,/integration/im,ImSettings.vue,im.js,卡片推送
+MOB-03,移动端,小程序,钉钉小程序,P2,规划中,—,—,—,—,—,小程序骨架
+MOB-04,移动端,小程序,企业微信小程序,P2,规划中,—,—,—,—,—,小程序骨架
+MOB-05,移动端,小程序,飞书小程序,P2,规划中,—,—,—,—,—,小程序骨架
+MOB-06,移动端,原生,原生 App（iOS/Android/鸿蒙）,P2,规划中,—,—,—,—,—,立项后排期
+SYS-01,系统管理,认证,登录（JWT）,P0,已实现,auth,AuthController,/auth/login,Login.vue,auth.js,冒烟登录 200
+SYS-02,系统管理,认证,注册/找回密码/新密码,P1,部分实现,auth,AuthController,/auth/*,auth 页,auth.js,流程可走通
+SYS-03,系统管理,认证,锁屏,P2,已实现,—,—,/auth/lockscreen,LockScreen.vue,—,锁定与解锁
+SYS-04,系统管理,用户,用户 CRUD 与搜索,P0,已实现,auth,UserController,/admin/users,Users.vue,users.js,单测覆盖
+SYS-05,系统管理,用户,用户批量导入,P2,规划中,—,—,/admin/users,Users.vue,—,CSV 导入
+SYS-06,系统管理,权限,角色与权限矩阵,P0,已实现,auth,UserController+权限模型,/admin/roles,Roles.vue,users.js,权限校验生效
+SYS-07,系统管理,权限,菜单/功能/数据权限,P0,已实现,auth,Spring Security 链路,/admin/roles,Roles.vue,users.js,越权 403
+SYS-08,系统管理,租户,多租户管理,P0,已实现,system,TenantController,/admin,admin 视图,system.js,租户隔离
+SYS-09,系统管理,租户,租户用量统计,P1,已实现,system,TenantUsageController,/admin,admin 视图,system.js,用量报表
+SYS-10,系统管理,授权,License 授权,P1,已实现,system,LicenseController,/admin/about,About.vue,system.js,授权校验单测
+SYS-11,系统管理,配置,系统配置（名称/Logo/主题）,P1,已实现,system,ConfigController,/admin/config,Config.vue,system.js,配置生效
+SYS-12,系统管理,配置,安全策略配置（密码/会话）,P1,部分实现,system,ConfigController,/admin/config,Config.vue,system.js,策略可配
+SYS-13,系统管理,日志,操作/登录/异常日志,P0,已实现,monitor,AuditController,/admin/logs,Logs.vue,audit.js,日志可查
+SYS-14,系统管理,SSO,SSO（SAML/OAuth/LDAP）,P1,部分实现,—,—,/admin/sso,Sso.vue,system.js,配置页+联调
+SYS-15,系统管理,监控,集群状态页,P2,部分实现,monitor,MonitorController,/admin/cluster,Cluster.vue,monitor.js,节点状态
+SYS-16,系统管理,版本,版本信息,P1,已实现,system,VersionController,/admin/about,About.vue,system.js,版本号正确
+SYS-17,系统管理,邮件,邮件 SMTP 配置,P2,部分实现,system,ConfigController,/admin/config,Config.vue,system.js,测试邮件
+SYS-18,系统管理,计费,计费/账单页,P2,部分实现,—,—,/admin/billing,Billing.vue,—,演示数据
+SYS-19,系统管理,前端安全,路由守卫与 401 处理,P0,已实现,—,—,router/index.js,request.js,request.js,已有 42 用例回归
+MSG-01,消息中心,站内信,站内信列表,P1,已实现,notification,NotificationController,/messages,Index.vue,notifications.js,拉取通知
+MSG-02,消息中心,站内信,标记已读/删除/清空,P1,已实现,notification,NotificationController,/messages,Index.vue,notifications.js,状态回写
+MSG-03,消息中心,分类,通知类型分类（系统/任务/协作/告警）,P1,已实现,notification,NotificationController,/messages,Index.vue,notifications.js,分类筛选
+MSG-04,消息中心,渠道,钉钉/企微/飞书渠道推送,P1,部分实现,integration/im,Im 相关,/integration/im,ImSettings.vue,im.js,渠道配置
+MSG-05,消息中心,模板,通知模板,P2,规划中,—,—,—,—,—,模板管理
+MSG-06,消息中心,设置,免打扰设置,P2,规划中,—,—,—,—,—,时段配置
+HLP-01,帮助文档,中心页,帮助中心页,P1,已实现,—,—,/help,help/Index.vue,—,页面可访问
+HLP-02,帮助文档,API,REST API 文档,P1,已实现,—,文档产物,docs,api-documentation.md,—,文档与契约一致
+HLP-03,帮助文档,支持,视频教程/工单/在线客服,P2,规划中,—,—,—,—,—,运营支撑
+PFM-01,个人中心,资料,个人信息查看,P1,已实现,auth,UserController,/profile,Index.vue,users.js,信息回显
+PFM-02,个人中心,安全,修改密码,P0,已实现,auth,AuthController/UserController,/profile,Index.vue,auth.js,旧密校验
+PFM-03,个人中心,偏好,偏好设置（语言/主题）,P1,已实现,—,—,/profile/preferences,Preferences.vue,—,i18n 切换
+PFM-04,个人中心,收藏,我的收藏,P1,已实现,—,—,/profile/favorites,Favorites.vue,—,收藏列表
+PFM-05,个人中心,历史,最近访问,P2,部分实现,—,—,/profile,Index.vue,—,历史记录
+FE-01,数据填报与 Excel,表单,填报表单列表,P1,已实现,dataentry,DataEntryController,/data-entry,List.vue,dataEntry.js,列表加载
+FE-02,数据填报与 Excel,填报,填报提交与数据保存,P1,已实现,dataentry,DataEntryController,/data-entry/:id,DataEntry.vue,dataEntry.js,数据落库
+FE-03,数据填报与 Excel,表单,表单编辑器,P1,部分实现,dataentry,DataEntryController,/data-entry/new|/data-entry/edit/:id,FormEditor.vue,dataEntry.js,表单定义保存
+FE-04,数据填报与 Excel,导入,Excel 导入任务,P1,已实现,dataentry,ExcelImportController,/data-entry/excel,ExcelImport.vue,excel.js,真实导入
+FE-05,数据填报与 Excel,导出,Excel 导出,P1,已实现,dataentry,导出端点,相关页面,相关页面,excel.js,导出文件
+FE-06,数据填报与 Excel,模板,表单模板库,P2,部分实现,—,—,/forms/templates,FormTemplateList.vue,—,模板套用
+FE-07,数据填报与 Excel,统计,表单运营仪表盘,P2,部分实现,—,—,/forms/dashboard,FormDashboard.vue,—,填报统计
+FE-08,数据填报与 Excel,数据,表单数据管理,P2,部分实现,dataentry,DataEntryController,/forms/data/:id,FormDataList.vue,dataEntry.js,数据列表
+RT-01,实时与监控,实时,实时看板,P1,已实现,realtime,RealtimeController,/realtime,RealtimeDashboard.vue,monitor.js,冒烟 200
+RT-02,实时与监控,监控,系统健康监控,P1,已实现,monitor,MonitorController,/admin/cluster,Cluster.vue,monitor.js,健康指标
+RT-03,实时与监控,审计,审计事件查询,P0,已实现,monitor,AuditController,/admin/logs,Logs.vue,audit.js,事件可检索
+RT-04,实时与监控,流式,Flink 等流式计算,P2,规划中,—,—,—,—,—,设计阶段
+RT-05,实时与监控,告警,告警阈值与触发,P2,规划中,—,—,—,—,—,阈值引擎
+XC-01,信创交付,数据库,达梦/金仓驱动与连接,P0,已实现,datasource,DataSourceController,/datasource/new/:id?,New.vue,datasources.js,信创库冒烟
+XC-02,信创交付,OS,信创 OS 部署适配,P1,部分实现,xinchuang/deploy,—,—,—,—,麒麟/统信验证
+XC-03,信创交付,Docker,Docker 部署产物,P1,部分实现,Dockerfile,—,—,—,—,镜像构建通过
+XC-04,信创交付,构建,JDK21 正式构建（Start-Class 校验）,P0,部分实现,maven,package,—,—,—,不含 com/sbi 旧包
+XC-05,信创交付,测试,信创适配测试清单执行,P1,已实现,xinchuang/evidence,—,—,—,—,证据归档
+XC-06,信创交付,矩阵,国产 CPU/OS 兼容矩阵,P2,规划中,—,—,—,—,—,测试矩阵
+SEC-01,安全合规,配置,DB 口令环境变量注入,P0,已实现,config,application.yml,—,—,—,源码无明文
+SEC-02,安全合规,认证,JWT 密钥环境变量+缺失随机,P0,已实现,auth,JwtProvider,—,—,—,SEC-02 闭环证据
+SEC-03,安全合规,网络,CORS 受限配置,P0,已实现,config,CorsConfigurationSource,—,—,—,非白名单拒绝
+SEC-04,安全合规,认证,JWT 过滤器接入安全链,P0,已实现,config,SecurityConfig,—,request.js,request.js,401 清理 token
+SEC-05,安全合规,身份,当前用户取 SecurityContext,P0,已实现,各模块,各 Controller,—,—,—,无硬编码 userId
+SEC-06,安全合规,注入,SQL 注入防护 SqlGuard,P0,已实现,datasource,SqlGuard,—,—,—,注入用例拦截
+SEC-07,安全合规,权限,行列级权限,P1,规划中,—,—,—,—,—,设计已出
+SEC-08,安全合规,等保,等保三级测评支持,P1,部分实现,专项方案,—,—,—,—,材料+整改项

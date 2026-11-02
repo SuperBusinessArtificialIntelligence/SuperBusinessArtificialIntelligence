@@ -1,0 +1,15 @@
+﻿Super Business Artificial Intelligence (SBAI)
+Copyright 2026 SBAI Project Contributors
+
+This product includes software developed by the SBAI Project Contributors.
+Licensed under the Apache License, Version 2.0.
+
+Third-party components (non-exhaustive, see SBOM for full list):
+- Spring Framework / Spring Boot (Apache-2.0)
+- Vue.js (MIT)
+- Apache ECharts (Apache-2.0)
+- JJWT (Apache-2.0)
+- Druid / HikariCP and JDBC drivers (per respective licenses)
+
+Enterprise modules, when separately licensed, are delivered under a commercial
+agreement and are NOT covered by the Apache-2.0 license of this NOTICE file.

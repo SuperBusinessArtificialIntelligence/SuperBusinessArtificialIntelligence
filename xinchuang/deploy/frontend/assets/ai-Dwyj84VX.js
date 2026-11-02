@@ -1,0 +1,1 @@
+import{r as e}from"./request-D8WD4phZ.js";function i(s){return e.post("/ai/sessions",s)}function o(){return e.get("/ai/sessions")}function a(s){return e.delete(`/ai/sessions/${s}`)}function r(s,n){return e.post(`/ai/sessions/${s}/messages`,n)}function u(s){return e.get(`/ai/sessions/${s}/messages`)}export{i as c,a as d,u as g,o as l,r as s};

@@ -1,0 +1,101 @@
+﻿排名,梯队,产品,厂商/背景,类别,地区,分析机构位置,开源,部署形态,核心优势,与SBAI关系,备注
+1,全球领导者,Power BI / Fabric,Microsoft,综合BI,美国,Gartner ABI MQ Leader（连续18年）,否,SaaS+网关本地,Microsoft 生态、Copilot、30M MAU,全维度对标基准,市场份额约20%
+2,全球领导者,Tableau,Salesforce,可视化BI,美国,Gartner Leader（连续13年）,否,SaaS+Server,可视化深度、Tableau Agent,可视化体验标杆,份额约16%
+3,全球领导者,Qlik Sense / Qlik Cloud,Qlik,综合BI,美国,Gartner Leader（约15年）,部分社区版,SaaS+本地,关联引擎、数据集成,分析引擎对标,份额约10%
+4,全球领导者,Looker,Google Cloud,语义层BI,美国,Gartner Leader,否,SaaS,LookML 语义层、治理,指标/语义层对标,GCP 生态
+5,全球领导者,ThoughtSpot,ThoughtSpot,搜索式BI,美国,Gartner Leader,否,SaaS+私有化可选,自然语言搜索、Spotter Agent,NLQ/AI 对标头部,份额约3%
+6,全球领导者,Oracle Analytics Cloud,Oracle,综合BI,美国,Gartner Leader,否,SaaS+本地,Oracle 生态、ML 增强,企业级对标,ERP 集成强
+7,全球领导者,SAP Analytics Cloud,SAP,综合BI,德国,Gartner Niche（生态强）,否,SaaS+本地,ERP/计划一体,国内 ERP 兼容项,BusinessObjects 存量大
+8,全球领导者,Domo,Domo,云BI,美国,Gartner 参评,否,SaaS,1000+连接器、无限查看者、移动优先,云连接器对标,信用点计费
+9,全球领导者,Sisense,Sisense,嵌入式BI,美国/以色列,Gartner 参评,否,SaaS+本地,Compose SDK、400+数据源,嵌入式深度对标,多租户嵌入强
+10,全球领导者,GoodData,GoodData,嵌入式/Headless,美国/捷克,Gartner 参评,否,SaaS+本地,指标 API、语义层、多租户,Headless BI 对标,嵌入指标库强
+11,强势玩家,Amazon QuickSight,Amazon,云BI,美国,Gartner Challenger,否,SaaS,Serverless、按会话计价（$3 Reader）,AWS 客户替代项,spice 引擎
+12,强势玩家,IBM Cognos Analytics,IBM,企业报表BI,美国,Gartner 参评,否,SaaS+本地,企业级报表、AI 助手、合规,政企报表对标,25年+历史
+13,强势玩家,SAS Viya / Visual Analytics,SAS,统计分析BI,美国,Gartner Niche,否,SaaS+本地,统计/ML 深度、受监管行业,高级分析缺口参考,金融/制药强
+14,强势玩家,Strategy One（原 MicroStrategy）,Strategy,企业BI,美国,Gartner 参评,否,SaaS+本地,HyperIntelligence、移动BI,大型企业对标,2025 更名
+15,强势玩家,TIBCO Spotfire,TIBCO/Cloud Software,分析BI,美国,经典远见者,否,SaaS+本地,实时分析、流处理、IoT,实时分析对标,统计可视化强
+16,强势玩家,Pyramid Analytics,ServiceNow（收购）,决策智能BI,美国/以色列,Gartner Challenger,否,SaaS+本地,受治理语义层、Decision Intelligence,语义治理对标,2025 并入 ServiceNow
+17,强势玩家,Sigma,Sigma,云数仓BI,美国,Gartner 新进入者（2025）,否,SaaS,电子表格界面直连云数仓,表格交互对标,Fintech/运营强
+18,强势玩家,Tellius,Tellius,增强分析,美国,Gartner 参评,否,SaaS,自动洞察、根因分析,自动洞察对标,决策智能细分
+19,强势玩家,Zoho Analytics,Zoho,中小BI,印度,Gartner 参评,部分免费版,SaaS+本地,Zia AI、性价比,中小企业定价对标,Zoho 生态
+20,强势玩家,Quick BI,阿里云/瓴羊,云BI,中国,接近 Gartner 领导圈,否,SaaS,阿里云生态、智能小Q,中国云生态对标,国内份额约8%
+21,强势玩家,Incorta,Incorta,直连分析,美国,Gartner 参评,否,SaaS+本地,操作数据直查、湖仓,直查性能对标,免 ETL 分析
+22,强势玩家,Yellowfin BI,Yellowfin,协作BI,澳大利亚,经典利基,部分社区,SaaS+本地,自动洞察、协作、嵌入,协作分析对标,澳新/亚太强
+23,强势玩家,BOARD,BOARD International,决策平台,瑞士/意大利,企业级利基,否,SaaS+本地,BI+CPM 一体,计划一体对标,欧洲制造强
+24,强势玩家,Logi Analytics / insightsoftware,insightsoftware,嵌入式BI,美国,嵌入式头部,否,SaaS+本地,白标嵌入、OEM,嵌入式 OEM 对标,ISV 常用
+25,强势玩家,Dundas BI,Dundas,可定制BI,加拿大,经典利基,否,SaaS+本地,高度可定制、白标,定制化对标,北美 SI 常用
+26,嵌入式专家,Luzmo,Luzmo,嵌入式BI,比利时/美国,G2 高分嵌入,否,SaaS,白标客户仪表盘、嵌入优先,嵌入 SaaS 对标,客户面仪表盘
+27,嵌入式专家,Reveal,Infragistics,嵌入式BI,美国,SDK 嵌入代表,否,SaaS+本地,跨框架 SDK,SDK 嵌入对标,SMB/中型 SaaS
+28,嵌入式专家,Izenda,Izenda,嵌入式BI,美国,嵌入式老牌,否,SaaS+本地,可嵌入报表与仪表盘,OEM 报表对标,ISV
+29,嵌入式专家,Bold Reports,Bold,嵌入式报表,美国/印度,像素级报表,部分社区,SaaS+本地,像素级报表+调度,中国式报表近似对标,报表引擎强
+30,嵌入式专家,Jaspersoft,TIBCO,报表引擎,美国,经典报表,是 AGPL/商业,本地+云,JasperReports、像素级,开源报表对标,Java 生态
+31,嵌入式专家,Pentaho,Hitachi Vantara,ETL+BI,美国,经典利基,部分开源,本地+云,数据集成+BI 一体,ETL+BI 对标,日立体系
+32,嵌入式专家,Birst,Infor,网络化BI,美国,经典利基,否,SaaS+本地,网络化分析、虚拟化,多组织分析对标,Infor ERP 配套
+33,开源,Apache Superset / Preset,Apache/Preset,开源BI,全球,开源头部,是 Apache 2.0,SaaS 可选,SQL 优先、40+图表,开源直接竞品,企业采用广
+34,开源,Metabase,Meta（商业公司）,开源BI,美国,G2 高分,是 AGPL/部分商业,SaaS+本地,零代码+SQL、易用,开源直接竞品,嵌入付费层
+35,开源,Redash,开源社区,查询BI,全球,开源经典,是 BSD 类,本地,SQL 查询分享,轻量开源竞品,维护偏弱
+36,开源,Lightdash,Lightdash,dbt 生态BI,英国/远程,开源新锐,是,本地+SaaS,dbt 语义、BI as code,语义层开源对标,dbt 团队
+37,开源,Grafana Labs,Grafana,可观测+业务看板,全球/美国,监控 BI 事实标准,是 AGPL,SaaS+本地,时序仪表盘、告警,运维看板旁路竞品,Prometheus 生态
+38,开源,Evidence,Visual Citizens,代码BI,美国/远程,开源新锐,是,静态站,SQL+Markdown、Git,分析即代码对标,数据团队
+39,开源,Holistics,Holistics,自助BI,新加坡,亚太开源商业,部分,SaaS,数据建模、自助,东南亚市场对标,亚太中型
+40,开源,BIRT/Eclipse Report,Eclipse,开源报表,全球,经典开源,是 EPL,本地,Java 报表,遗留开源报表,维护型
+41,开源,ReportServer,开源社区,报表门户,德国,开源利基,是,本地,多引擎报表门户,报表集成旁路,SI 用
+42,开源,SpagoBI,Engineering Group,开源套件,意大利,欧洲开源,是,本地,全流程分析套件,欧洲开源旁路,政企遗留
+43,开源,Actuate / OpenText Reporting,OpenText,企业报表,美国/加拿大,经典遗留,否,本地,大规模报表分发,遗留报表替换,金融存量
+44,开源,WebFOCUS,OpenText,企业BI,美国,经典企业,否,本地+云,大规模用户、受治理,大型企业旁路,保险/政府
+45,中国头部,FineBI / FineReport,帆软,中国式BI+报表,中国,IDC 中国第一,部分社区版,SaaS+本地,指标中心、中国式报表、生态,中国市场份额主竞品,份额约18%
+46,中国头部,DataEase,飞致云,开源BI,中国,国产开源代表,是,SaaS+本地,零代码、模板、开源,开源国产直接竞品,社区活跃
+47,中国头部,永洪 BI,永洪科技,企业BI,中国,国内中大型,否,本地+云,高性能、本地化,国内企业竞品,AI Copilot 叙事
+48,中国头部,观远数据 BI,观远数据,零售/制造BI,中国,国内大型企业,否,SaaS+本地,AI+BI、场景化,行业方案竞品,零售快消强
+49,中国头部,Smartbi 思迈特,广州思迈特,企业BI+报表,中国,国内老牌,部分,SaaS+本地,Excel 融合、报表,Excel 融合直接竞品,华南政企强
+50,中国头部,亿信华辰 ABI,亿信华辰,数据治理+BI,中国,治理一体,否,本地,治理与分析一体,治理能力竞品,银行/政府
+51,中国头部,衡石科技 HENGSHI,衡石科技,嵌入式国产,中国,嵌入式国产代表,否,SaaS+本地,嵌入分析、ISV,嵌入式国产竞品,SaaS 集成
+52,中国头部,润乾报表,润乾信息,中国式报表,中国,报表老牌,部分,本地,复杂交叉报表、免 Java?（传统强项）,中国式报表深度对标,报表引擎强
+53,中国头部,DataHunter,DataHunter,数据可视化,中国,可视化中型,否,本地+大屏,大屏与分析,大屏旁路,活动/展厅
+54,中国头部,网易有数,网易,企业BI,中国,互联网系,否,SaaS+本地,网易云技术栈,互联网客户竞品,中型
+55,中国头部,腾讯云图 / 腾讯云 BI,腾讯云,云BI,中国,云大厂,否,SaaS,腾讯云生态,云生态竞品,中小云客户
+56,中国头部,FineVis,帆软,数据大屏,中国,大屏专业,部分,本地,3D/大屏,大屏直接竞品,展厅指挥
+57,中国头部,简道云,帆软,表单+轻分析,中国,低代码表单,部分,SaaS,表单采集+仪表盘,填报/表单竞品,中小企业
+58,中国头部,明道云,明道云,零代码应用+分析,中国,APaaS,部分,SaaS+本地,零代码表单应用,轻应用旁路,中型
+59,中国头部,氚云,钉钉生态,表单+轻BI,中国,钉钉系,否,SaaS,钉钉原生,钉钉生态竞品,SMB
+60,中国头部,亿格云 / 其他区域BI,区域厂商,区域BI,中国,区域利基,各异,各异,本地化服务,长尾替换,数量众多
+61,表格/云数仓,Looker Studio,Google,免费可视化,美国,免费入门,否,SaaS,免费看板、Google Ads,免费替代旁路,原 Data Studio
+62,表格/云数仓,Snowsight / Snowflake AI,Snowflake,数仓内分析,美国,数据云,否,SaaS,SQL + Cortex AI,数仓自带分析,挤压 BI 预算
+63,表格/云数仓,Databricks SQL / BI,Databricks,湖仓分析,美国,湖仓头部,否,SaaS,AI/BI 一体、Lakehouse,湖仓旁路,DAX? no SQL warehouse
+64,表格/云数仓,CRM Analytics, Salesforce,CRM 内分析,美国,CRM 附属,否,SaaS,Einstein + CRM 数据,CRM 附带 BI, Salesforce 客户
+65,表格/云数仓,Excel / Power Pivot,Microsoft,桌面分析,全球,事实最大 BI,否,桌面,人人会用、免费,基层替代最大对手,份额隐形第一
+66,表格/云数仓,WPS 表格 + 智能图表,金山办公,办公分析,中国,信创办公,部分,桌面+云,信创办公套件,信创桌面旁路,党政信创
+67,产品分析,Mixpanel,Mixpanel,产品分析,美国,产品分析头部,否,SaaS,漏斗/留存,产品分析旁路,增长团队
+68,产品分析,Amplitude,Amplitude,产品分析,美国,产品分析头部,部分免费层,SaaS,行为分析、实验,产品分析旁路,增长团队
+69,产品分析,Pendo,Pendo,产品分析,美国,产品体验,否,SaaS,产品引导+分析,体验分析旁路,B2B SaaS
+70,产品分析,Heap / Contentsquare,Contentsquare,数字分析,美国/法国,数字体验,否,SaaS,自动采集、体验分析,数字体验旁路,电商
+71,营销分析,Klipfolio,Klipfolio,营销/运营看板,加拿大,SMB 看板,否,SaaS,轻量 KPI,轻看板旁路,SMB
+72,营销分析,Databox,Databox,营销看板,斯洛文尼亚,SMB 看板,否,SaaS,渠道 KPI 聚合,轻看板旁路,营销
+73,营销分析,Geckoboard,Geckoboard,电视墙看板,英国,SMB 墙屏,否,SaaS,团队墙屏,墙屏旁路,办公室
+74,营销分析,Whatagraph,Whatagraph,营销报告,立陶宛,代理机构,否,SaaS,客户报告自动化,报告自动化旁路,代理
+75,营销分析,AgencyAnalytics,AgencyAnalytics,代理分析,加拿大,代理机构,否,SaaS,白标客户报告,嵌入报告旁路,代理
+76,FP&A/计划,Solver / BI360,Solver,财务 BI,美国,FP&A,否,SaaS+本地,财务预算分析,财务 BI 旁路,CFO 场景
+77,FP&A/计划,Prophix,Prophix,财务规划,加拿大,FP&A,否,SaaS+本地,CPM+BI,财务旁路,CFO
+78,FP&A/计划,OneStream,OneStream,统一 CPM,美国,FP&A 头部,否,SaaS+本地,CPM 平台,计划旁路,大型财务
+79,FP&A/计划,Planful,Planful,财务规划,美国,FP&A,否,SaaS,预算预测,财务旁路,CFO
+80,FP&A/计划,Adaptive Planning,Workday,财务计划,美国,FP&A,否,SaaS,Workday 生态,财务旁路,Workday 客户
+81,FP&A/计划,Pigment,Pigment,业务计划,法国/美国,新一代计划,否,SaaS,实时计划建模,计划旁路,中大型
+82,FP&A/计划,Jedox,Jedox,企业绩效,德国,欧洲 CPM,否,SaaS+本地,欧企绩效,欧洲旁路,制造
+83,FP&A/计划,Anaplan,Anaplan,全景计划,美国,计划巨头,否,SaaS,供应链/销售计划,计划旁路,大型集团
+84,开发者工具,Hex,Hex,分析笔记本,美国,协作分析新锐,否,SaaS,Notebook+BI 混合,分析师工作台旁路,数据团队
+85,开发者工具,Observable,Observable,可视化笔记本,美国,可视化协作,部分,SaaS,D3 协作,可视化旁路,前端/数据
+86,开发者工具,Count,Count,协作画布分析,英国,协作分析,否,SaaS,画布式分析,协作旁路,中型
+87,开发者工具,Plotly Dash Enterprise,Plotly,Python BI 应用,美国/加拿大,Python 可视化企业版,部分,SaaS+本地,Dash 应用平台,自研应用旁路,数据科学团队
+88,开发者工具,Streamlit,Streamlit/Snowflake,数据应用,美国,快速应用,是,SaaS+本地,Python 应用框架,轻应用旁路,数据科学
+89,开发者工具,Windmill,Windmill,内部工具,法国,开源内部工具,是,SaaS+本地,脚本转应用,内部工具旁路,工程团队
+90,开发者工具,Datapine,Datapine,SMB 云BI,德国,欧洲 SMB,否,SaaS,傻瓜化仪表盘、欧盟托管,欧洲 SMB 旁路,中小制造/服务
+91,垂直行业,Infor BI / Analytics,Infor,行业 BI,美国,行业云,否,SaaS+本地,制造/医疗行业包,行业云旁路,制造医疗
+92,垂直行业,Epic Cosentials? 改 Epic Caboodle/Reporting,Epic Systems,医疗 BI,美国,医疗垂直,否,本地,医院运营,医疗垂直,医院
+93,垂直行业,Salesforce Tableau CRM,已在 64 —— 改 Vizlib,Vizlib,Tableau 扩展,英国,扩展生态,否,SaaS+本地,Tableau 增强,扩展旁路,Tableau 存量
+94,垂直行业,Windward Studios,Windward,Word/Excel 报表引擎,美国,文档型报表,否,本地,Office 模板报表,Word/PPT 报表旁路,文档报表
+95,垂直行业,DBxtra,DBxtra,仪表盘报表,委内瑞拉/美国,SMB,否,本地,报表+仪表盘,长尾旁路,SMB
+96,垂直行业,Inetsoft,Inetsoft,敏捷 BI,美国,中型利基,部分,SaaS+本地,报告+分析,长尾旁路,中型
+97,垂直行业,Phocas Software,Phocas,制造分销 BI,英国,垂直,否,SaaS,制造/分销,垂直替换,制造分销
+98,垂直行业,ClickView,ClickView,教育/亚太 BI,澳大利亚,垂直,否,SaaS+本地,教育与亚太,垂直旁路,教育
+99,垂直行业,智达方通 Multi-BI,智达方通,多引擎 BI 门户,中国,国产多分析,否,本地,异构 BI 统一门户,多源门户旁路,金融/央国企
+100,垂直行业,其他区域长尾（Slemma 系/各国本土 BI 约 200+）,多厂商,长尾 BI,全球,长尾,各异,各异,本地化与关系型销售,长尾替换,不逐一点名

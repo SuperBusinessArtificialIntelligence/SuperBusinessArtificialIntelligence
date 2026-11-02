@@ -1,0 +1,1 @@
+import{r as t}from"./request-DiOGxlyS.js";function o(o){return t.get("/monitor/audit-logs",{params:o})}function r(){return t.get("/monitor/audit-logs/stats")}function e(){return t.get("/monitor/health")}function n(o){return t.get("/monitor/audit-logs/export",{params:o,responseType:"blob"})}export{r as a,n as e,e as g,o as l};

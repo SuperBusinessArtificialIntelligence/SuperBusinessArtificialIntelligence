@@ -1,0 +1,90 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: sbai-ai-startup
+  profiles:
+    active: dev
+
+  datasource:
+    druid:
+      # 主数据源（druid starter 只识别 spring.datasource.druid.* 扁平键，
+      # 早期写在 druid.master.* 下不生效，故上移；覆盖用
+      # --spring.datasource.druid.url/username/password 或 SPRING_DATASOURCE_DRUID_*）
+      url: ${SBAI_DB_URL:jdbc:mysql://localhost:3306/sbai_master?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+      username: ${SBAI_DB_USERNAME:root}
+      password: ${SBAI_DB_PASSWORD:}
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      initial-size: 5
+      min-idle: 5
+      max-active: 20
+      validation-query: SELECT 1
+      test-while-idle: true
+      clickhouse:
+        enabled: false
+        url: ${CLICKHOUSE_URL:jdbc:clickhouse://localhost:8123/sbai_olap}
+        username: ${CLICKHOUSE_USERNAME:default}
+        password: ${CLICKHOUSE_PASSWORD:}
+        driver-class-name: com.clickhouse.jdbc.ClickHouseDriver
+        initial-size: 0
+        min-idle: 0
+        max-active: 10
+      neo4j:
+        enabled: false
+        url: ${NEO4J_URL:jdbc:neo4j://localhost:7687}
+        username: ${NEO4J_USERNAME:neo4j}
+        password: ${NEO4J_PASSWORD:}
+        driver-class-name: org.neo4j.jdbc.Neo4jDriver
+        initial-size: 0
+        min-idle: 0
+
+  data:
+    redis:
+      host: ${SBAI_REDIS_HOST:localhost}
+      port: ${SBAI_REDIS_PORT:6379}
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 4
+
+  elasticsearch:
+    uris: ${SBAI_ES_URIS:http://localhost:9200}
+
+  jackson:
+    date-format: yyyy-MM-dd HH:mm:ss
+    time-zone: Asia/Shanghai
+    default-property-inclusion: non_null
+
+logging:
+  level:
+    ai.businessintelligence: DEBUG
+    org.springframework.jdbc.core: DEBUG
+
+jwt:
+  secret: ${JWT_SECRET:}
+  expiration: 86400000
+  refresh-expiration: 604800000
+
+sbai:
+  cors:
+    allowed-origins: ${SBAI_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173}
+  ai:
+    provider: mock          # mixed | api | ollama | mock
+    base-url: ${AI_BASE_URL:https://api.deepseek.com/v1}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:deepseek-chat}
+    embedding-base-url: ${AI_EMBEDDING_BASE_URL:http://localhost:11434/v1}
+    embedding-model: ${AI_EMBEDDING_MODEL:nomic-embed-text}
+    timeout-seconds: 60
+    max-tokens: 4096
+    temperature: 0.3
+    sql-example-top-k: 3
+    rag-top-k: 5
+    token-budget: 8192
+    mock-enabled: true
+  demo-data:
+    enabled: false   # 默认关闭；true 时启动按拓扑灌入演示数据

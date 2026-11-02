@@ -1,0 +1,51 @@
+﻿能力域,能力维度,Top100市场渗透率(估),头部代表(Top10),SBAI当前实现,SBAI设计目标,SBAI差距等级,行动建议
+数据接入,主流关系型数据库,95%以上,Power BI/Tableau/Qlik,已实现(MySQL/PG/Oracle/SQL Server/达梦/金仓),同左+更多驱动,P1-补齐长尾,补国产/云数仓驱动清单
+数据接入,分析型数据仓库(ClickHouse/Doris/Snowflake/BigQuery等),70%,Snowflake/BigQuery/Databricks,部分实现(CH/Doris/StarRocks),+Snowflake/BigQuery/Hologres,P1,按客户单补云数仓
+数据接入,云连接器数量(50+/100+/1000+),60%,Power BI/Domo/Sisense,部分(20+类型级),100+连接器目标,P2,分阶段做连接器市场
+数据接入,NoSQL/搜索/消息队列,50%,Domo/Qlik,规划中,Mongo/Redis/ES/Kafka,P2,二期
+数据接入,ETL/数据准备,80%,Power Query/Tableau Prep/Pentaho,部分(管道DAG+SQL节点),流式ETL+可视化准备,P1,深化节点库与调度
+数据接入,流式/实时数据,35%,Spotfire/Domo/Azure Stream,部分(实时看板),Kafka+Flink 流式,P1-差异化,信创实时场景突破
+数据接入,数据填报,15%(中国头部接近100%),FineBI/Smartbi,已实现(表单+Excel导入),表单设计器深化,P0-中国优势,保持并对标帆软
+分析可视化,拖拽式仪表盘,95%,全体头部,已实现,增强交互,P0,已达基准
+分析可视化,图表类型数(40+/50+),80%,Tableau/Power BI/FineBI,已实现(50+ ECharts),持续扩图,P0,已达基准
+分析可视化,钻取/联动/筛选,90%,Tableau/Qlik,部分实现,全局筛选联动+下钻,P1,下一迭代重点
+分析可视化,地图/GIS,70%,Tableau/ArcGIS联动,已实现(地图+地理编码),高级地图,P1,保持
+分析可视化,中国式复杂报表/套打,10%(中国100%),FineReport/润乾/Bold Reports,部分(报告中心),交叉报表/套打引擎,P0-中国优势,对标 FineReport 补齐
+分析可视化,数据大屏/指挥舱,20%(中国高),FineVis/DataV/DataEase,已实现(4K+轮播),3D/信号量,P1-差异化,保持大屏优势
+分析可视化,OLAP多维分析,70%,Qlik/Oracle/SAS,已实现(工作台+SQL Lab),MOLAP加速,P1,保持
+分析可视化,嵌入式分析,55%,Sisense/GoodData/Power BI Embedded,部分(iframe+Token),JS SDK/组件级嵌入,P1,对标 Sisense Compose
+分析可视化,移动App/小程序,75%,Tableau/Power BI/Domo,部分(H5+IM卡片),三端小程序+鸿蒙App,P1,按信创客户排期
+AI智能化,自然语言问数(NLQ/NL2SQL),45%(2026快速上升),ThoughtSpot/Power BI Copilot/Tableau,已实现(NL2SQL),准确率与语义增强,P0-差异化,保持并做准确率基线
+AI智能化,对话式Copilot/助手,40%,Power BI/Tableau/Qlik,已实现(对话+图表),工作流自动化,P0-差异化,保持
+AI智能化,RAG企业知识库,15%,少数头部试验中,已实现,知识治理,P0-领先项,宣传重点
+AI智能化,AI Agent/Agentic Analytics,15%(Gartner 2026主题),ThoughtSpot Spotter/Tableau Agent,部分(多Agent),自治调查分析,P1,对标 agentic analytics
+AI智能化,预测/时序预测,55%,SAS/Power BI/Tableau,已实现,模型库扩展,P1,保持
+AI智能化,自动洞察/归因,50%,Qlik/Tellius/Yellowfin,已实现洞察/部分归因,根因树+贡献度,P1,补归因深度
+AI智能化,多模型LLM工厂(含国产模型),10%,多依赖单一云AI,已实现(LLM工厂),国产模型适配认证,P0-信创优势,重点宣传
+AI智能化,机器学习管道/MLOps,45%,SAS/Databricks/Azure ML,规划中,ML Pipeline,P2,与算法平台集成而非自建
+企业级治理,指标中心/语义层,35%,Looker/GoodData/Pyramid/FineBI,已实现,跨源指标复用,P1,对标 LookML
+企业级治理,数据血缘,40%,Purview/Catalog类,已实现(表/字段),自动解析SQL血缘,P1,补解析引擎深度
+企业级治理,元数据管理,45%,Purview/Tableau Catalog,已实现基础,主动元数据,P1,保持
+企业级治理,数据质量,30%,Qlik/数据治理套件,已实现评分与规则,监控告警闭环,P1,保持
+企业级治理,行/列级权限与脱敏,85%,全体企业级,部分(行级+脱敏规则),列级+动态脱敏,P0-合规,等保与国密场景补强
+企业级治理,多租户,50%,SaaS 头部,已实现,租户配额与计费,P1,保持
+企业级治理,审计日志,75%,企业级标配,已实现,SIEM 对接,P1,保持
+企业级治理,SSO(SAML/OAuth/LDAP),85%,企业级标配,部分实现,AD/统一身份深度,P1,联调补强
+企业级治理,等保/密评/国密,5%(中国特有),中国头部厂商,部分(方案+基础),测评整改闭环,P0-信创必答,JDK21交付包优先
+企业级治理,数据目录/资产地图,40%,Purview/Qlik Catalog,部分实现,主动目录,P2,保持演进
+开放集成,REST/GraphQL OpenAPI,85%,企业级标配,已实现REST,网关/配额/开发者门户,P1,开放平台化
+开放集成,JS SDK/组件嵌入,45%,Sisense/Luzmo/GoodData,部分,完整SDK,P1,对标嵌入专家
+开放集成,钉钉/企微/飞书,5%(中国特有),FineBI/QuickBI/DataEase,已实现IM集成,小程序深化,P0-中国优势,保持
+开放集成,Excel双向融合/在线表格,20%(中国高),Smartbi/Sigma/Luckysheet生态,部分(导入导出),在线表格融合分析,P1,对标 Smartbi/Sigma
+开放集成,报表导出(PDF/Word/PPT),70%,Cognos/FineReport/Jaspersoft,已实现三格式,模板化排版,P0,保持
+开放集成,定时调度与订阅推送,75%,企业级标配,部分,邮件/IM订阅,P1,补订阅流
+部署与信创,私有化部署,45%,Tableau/Qlik/FineBI/IBM,部分(JDK21重建中),标准信创交付流水线,P0-验收,JDK21+Docker 优先
+部署与信创,SaaS多租户云,55%,全球头部,部分,公有云/专有云,P2,按商业策略
+部署与信创,信创OS/中间件/CPU,5%(中国),帆软/DataEase/Smartbi,部分,全栈兼容矩阵,P0,证据链完善
+部署与信创,K8s/容器化高可用,50%,云头部,部分,HPA+多副本,P1,随交付补齐
+部署与信创,开源许可/可控交付,35%,Superset/Metabase/Grafana,部分(许可策略待明确),明确发布许可,P0-商务,法务定稿开源/商业双轨
+体验与生态,中文原生与i18n,30%(中国100%),中国厂商,已实现,深度本地化,P0,保持
+体验与生态,零代码易用性,70%,Metabase/Power BI,已实现主路径,新手引导,P1,保持
+体验与生态,模板市场,40%,Power BI/FineBI/DataEase,已实现市场雏形,行业模板包,P1,内容运营
+体验与生态,协作(评论/@人/Teams/Slack),60%,Tableau/Power BI/Domo,部分(消息中心),协同批注,P2,与IM打通
+体验与生态,用量计费与License,50%,SaaS头部,部分(License基础),细粒度计量,P1,商业化需要

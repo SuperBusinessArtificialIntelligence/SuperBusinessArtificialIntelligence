@@ -1,0 +1,43 @@
+﻿{
+  "meta": {
+    "product": "Super Business Artificial Intelligence",
+    "purpose": "信创适配测试用例库（政企招投标场景）",
+    "category_label": { "C": "兼容", "P": "性能", "S": "安全" },
+    "schema_version": "1.0"
+  },
+  "cases": [
+    { "id": "XL-C-001", "layer": "L1", "category": "C", "title": "芯片与 OS 识别", "preconditions": "目标国产主机就绪", "steps": ["执行 uname -m 与 lscpu", "执行 cat /etc/os-release"], "expected": "架构与目标芯片一致，OS 版本正确" },
+    { "id": "XL-C-002", "layer": "L1", "category": "C", "title": "内核与时区", "preconditions": "目标国产主机就绪", "steps": ["执行 uname -r", "timedatectl set-timezone Asia/Shanghai 后 date"], "expected": "内核无兼容告警，时区为 Asia/Shanghai" },
+    { "id": "XL-C-003", "layer": "L1", "category": "C", "title": "字符集与资源", "preconditions": "目标国产主机就绪", "steps": ["echo $LANG", "free -h && nproc && df -h"], "expected": "zh_CN.UTF-8，资源满足部署基线" },
+    { "id": "XL-C-004", "layer": "L2", "category": "C", "title": "国产 JDK 安装与后端启动", "preconditions": "目标 JDK 包与 fat-jar 就绪", "steps": ["java -version", "java -jar sbai-ai-startup-*.jar"], "expected": "JDK 版本/位数正确，后端正常启动" },
+    { "id": "XL-C-005", "layer": "L2", "category": "C", "title": "JVM 参数与 nginx 静态托管", "preconditions": "配置与 dist 就绪", "steps": ["配置 -Xms/-Xmx 重启并 jcmd 校验", "nginx 指向 dist 后浏览器访问 /"], "expected": "参数生效，前端无 404" },
+    { "id": "XL-C-006", "layer": "L2", "category": "C", "title": "nginx 反代与镜像拉取", "preconditions": "后端运行中，镜像源可用", "steps": ["访问 /api/** 验证转发", "docker pull 基础镜像"], "expected": "反代与 CORS 正常，镜像可拉取" },
+    { "id": "XL-C-007", "layer": "L2", "category": "C", "title": "容器启动与网络", "preconditions": "Dockerfile/镜像就绪", "steps": ["docker run 后端与前端容器", "前端容器访问后端容器名"], "expected": "容器启动健康，容器间通信正常" },
+    { "id": "XL-C-008", "layer": "L3", "category": "C", "title": "Redis 连通与读写", "preconditions": "Redis 运行中", "steps": ["数据源管理新建 Redis 源并测试", "写入/读取一组键值"], "expected": "连接成功，读写与 TTL 正常" },
+    { "id": "XL-C-009", "layer": "L3", "category": "C", "title": "Kafka 连通与消息", "preconditions": "Kafka 运行中", "steps": ["新建 Kafka 源并枚举主题", "生产/消费一组消息"], "expected": "连接成功，消息不丢失且顺序一致" },
+    { "id": "XL-C-010", "layer": "L3", "category": "C", "title": "RocketMQ / RabbitMQ 连通", "preconditions": "两 MQ 运行中", "steps": ["新建 RocketMQ 源并测试", "新建 RabbitMQ 源并声明队列"], "expected": "两 MQ 连接与声明成功" },
+    { "id": "XL-C-011", "layer": "L3", "category": "C", "title": "ES 与 MongoDB 读写", "preconditions": "ES/Mongo 运行中", "steps": ["ES 建索引写入查询", "Mongo 连接并读集合列表"], "expected": "ES 检索与 Mongo 元数据正常" },
+    { "id": "XL-C-012", "layer": "L3", "category": "C", "title": "Neo4j 连通", "preconditions": "Neo4j 运行中", "steps": ["新建 Neo4j 源", "执行简单图查询"], "expected": "连接成功，图查询正常" },
+    { "id": "XL-C-013", "layer": "L4", "category": "C", "title": "达梦连接与元数据", "preconditions": "达梦实例就绪", "steps": ["新建达梦源（DmDriver:5236）并测试", "getSchemas/getTables/getColumns"], "expected": "连接成功，元数据正确返回" },
+    { "id": "XL-C-014", "layer": "L4", "category": "C", "title": "达梦查询与中文", "preconditions": "达梦有测试表", "steps": ["执行维度/度量聚合查询", "含中文排序字段"], "expected": "结果正确，中文无乱码" },
+    { "id": "XL-C-015", "layer": "L4", "category": "C", "title": "金仓连接与元数据", "preconditions": "金仓实例就绪", "steps": ["新建金仓源（kingbase8:54321）并测试", "getSchemas/getTables/getColumns"], "expected": "连接成功，元数据正确返回" },
+    { "id": "XL-C-016", "layer": "L4", "category": "C", "title": "GBase 连接", "preconditions": "GBase 实例就绪", "steps": ["新建 GBase 源（gbase:5258）并测试"], "expected": "连接成功" },
+    { "id": "XL-C-017", "layer": "L4", "category": "C", "title": "OceanBase / TiDB 连接", "preconditions": "OB/TiDB 就绪", "steps": ["新建 OB 源（mysql driver:2883）", "新建 TiDB 源（mysql driver:4000）"], "expected": "两者连接成功" },
+    { "id": "XL-C-018", "layer": "L4", "category": "C", "title": "系统库迁移与云驱动", "preconditions": "目标环境 MySQL 就绪", "steps": ["执行 schema.sql 与 migration_*.sql", "尝试云厂商驱动连接"], "expected": "表结构与种子数据正确；外网受限则记录 N/A" },
+    { "id": "XL-C-019", "layer": "L5", "category": "C", "title": "登录与数据源管理", "preconditions": "后端运行中", "steps": ["正确账号登录并刷新页面", "数据源 CRUD"], "expected": "登录与鉴权正常，数据源 CRUD 正常" },
+    { "id": "XL-C-020", "layer": "L5", "category": "C", "title": "数据集建模与可视化", "preconditions": "有表可查", "steps": ["Explore 拖字段聚合", "创建 Bar/Line/Pie/Map 等图表"], "expected": "聚合正确，ECharts 在国产浏览器渲染正常" },
+    { "id": "XL-C-021", "layer": "L5", "category": "C", "title": "仪表盘编辑与预览", "preconditions": "有图表", "steps": ["编辑页拖入控件保存重载", "预览 Dialog 与查看页对比"], "expected": "布局保存一致，两处渲染一致" },
+    { "id": "XL-C-022", "layer": "L5", "category": "C", "title": "报表模板与 Excel 导入导出", "preconditions": "模板存在，有 Excel 文件", "steps": ["套用模板生成报表", "导入数据与导出 Excel"], "expected": "模板填充与文件解析/生成正确" },
+    { "id": "XL-C-023", "layer": "L5", "category": "C", "title": "WebSocket 与 AI 助手", "preconditions": "推送配置与模型配置就绪", "steps": ["打开通知/实时刷新页", "触发一次 AI 问答"], "expected": "实时消息到达；AI 响应正常（外网受限记录 N/A）" },
+    { "id": "XL-C-024", "layer": "L5", "category": "C", "title": "调度任务", "preconditions": "Quartz 配置", "steps": ["运行一次定时报表任务"], "expected": "按时触发并产出" },
+    { "id": "XL-P-001", "layer": "L4", "category": "P", "title": "国产库查询性能", "preconditions": "数据量≥10 万行", "steps": ["对典型聚合查询计时"], "expected": "各库返回 ≤5s", "threshold": "查询返回 < 5s" },
+    { "id": "XL-S-001", "layer": "L5", "category": "S", "title": "越权访问拦截", "preconditions": "配置角色与受限账号", "steps": ["以受限账号访问越权资源"], "expected": "越权被拒，返回 403" },
+    { "id": "XL-S-002", "layer": "L6", "category": "S", "title": "SBOM 与许可证", "preconditions": "源码就绪", "steps": ["导出 pom.xml 与 package.json 依赖", "逐项核对许可证"], "expected": "依赖清单可核查，无合规风险" },
+    { "id": "XL-S-003", "layer": "L6", "category": "S", "title": "国产化声明与代码溯源", "preconditions": "适配完成、源码就绪", "steps": ["编写适配声明", "标注自研/第三方组件来源"], "expected": "声明与测试覆盖一致，边界清晰" },
+    { "id": "XL-S-004", "layer": "L6", "category": "S", "title": "HTTPS 传输加密（TLS）", "preconditions": "后端具备 HTTPS 能力（当前待建设，application.yml 无 server.ssl）", "steps": ["配置 server.ssl 证书", "使用 https:// 访问并验证 TLS 握手"], "expected": "HTTPS 可访问且 TLS 握手成功（待建设，当前不满足）" },
+    { "id": "XL-S-005", "layer": "L6", "category": "S", "title": "商密算法支持（SM2/SM3/SM4）", "preconditions": "引入 BouncyCastle/国密实现（当前待建设，无相关依赖）", "steps": ["生成 SM2 密钥对", "SM3 摘要与 SM4 加解密"], "expected": "商密算法可用（待建设，当前不满足）" },
+    { "id": "XL-S-006", "layer": "L6", "category": "S", "title": "密码存储强度（BCrypt 加盐哈希）", "preconditions": "后端 AuthService 使用 BCrypt", "steps": ["注册账号观察密码摘要", "验证非明文存储且带盐"], "expected": "密码以 BCrypt 加盐哈希存储（已具备）" },
+    { "id": "XL-S-007", "layer": "L6", "category": "S", "title": "安全响应头与 CSP", "preconditions": "后端 Spring Security 默认响应头（X-Frame-Options/X-Content-Type-Options）已具备，CSP 与加固策略待建设", "steps": ["检查 X-Frame-Options/CSP 等响应头", "验证安全会话属性"], "expected": "CSP 与安全响应头加固策略生效（CSP 待建设，当前不满足）" },
+    { "id": "XL-S-008", "layer": "L6", "category": "S", "title": "审计日志与操作留痕（等保要求）", "preconditions": "审计日志能力评估（当前待评估）", "steps": ["执行登录/建模/导出等关键操作", "核对审计日志记录"], "expected": "关键操作留痕可查（待评估）" }
+  ]
+}

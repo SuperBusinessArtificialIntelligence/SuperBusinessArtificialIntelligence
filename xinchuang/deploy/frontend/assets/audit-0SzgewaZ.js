@@ -1,0 +1,1 @@
+import{r as t}from"./request-D8WD4phZ.js";function r(o){return t.get("/monitor/audit-logs",{params:o})}function n(){return t.get("/monitor/audit-logs/stats")}function s(){return t.get("/monitor/health")}function a(o){return t.get("/monitor/audit-logs/export",{params:o,responseType:"blob"})}export{n as a,a as e,s as g,r as l};
