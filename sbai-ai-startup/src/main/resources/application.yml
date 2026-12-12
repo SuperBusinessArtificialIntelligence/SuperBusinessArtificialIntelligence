@@ -69,9 +69,58 @@ jwt:
   expiration: 86400000
   refresh-expiration: 604800000
 
+query:
+  cache:
+    # 查询结果缓存（Redis）：默认关闭，开启后按 用户身份+SQL 指纹 隔离缓存，
+    # TTL 内同用户同 SQL 直接命中；权限/RLS 变更在 TTL 内生效（可用 /monitor/cache/flush 立即清空）
+    enabled: ${QUERY_CACHE_ENABLED:false}
+    ttl-seconds: ${QUERY_CACHE_TTL_SECONDS:300}
+    # 看板图表缓存预热（SchedulerTick cron，6 段含秒）；默认每天 04:00
+    warm-cron: ${QUERY_CACHE_WARM_CRON:0 0 4 * * *}
+
 sbai:
   cors:
     allowed-origins: ${SBAI_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:4173,http://127.0.0.1:5173}
+  datasource:
+    # 连接凭据加密（AES-256-GCM）：配置后 conn_config_json 中 password/apiKey 等敏感字段落库即加密，
+    # 接口出参一律掩码 ******。取值支持 32 字节 base64 原文，或任意口令（SHA-256 派生）。
+    # 未配置时明文存储（仅限开发环境）；更换密钥后旧密文不可解密，需重新保存连接配置。
+    crypto-key: ${SBAI_DS_CRYPTO_KEY:}
+  security:
+    login:
+      # 登录防爆破：连续失败达阈值锁定账号；登录成功自动清零并解锁
+      max-fail-attempts: ${LOGIN_MAX_FAIL_ATTEMPTS:5}
+      lock-minutes: ${LOGIN_LOCK_MINUTES:15}
+    registration:
+      # 开放注册治理：open（开放，默认）/ invite-code（需邀请码）/ closed（关闭，仅管理员建号）
+      mode: ${SBAI_REGISTRATION_MODE:open}
+      invite-code: ${SBAI_REGISTRATION_INVITE_CODE:}
+      # 注册成功赋予的默认角色
+      default-role: ${SBAI_REGISTRATION_DEFAULT_ROLE:ROLE_USER}
+  license:
+    # 强制拦截（商业双轨）：开启后授权无效/过期/签名不匹配时拒绝业务 API（403）；
+    # 白名单：认证 /license 管理 /health。默认关闭（开发/演示兼容）
+    enforce: ${SBAI_LICENSE_ENFORCE:false}
+    # License 密钥验签密钥（HMAC-SHA256，与发授权方约定；32 字节 base64 或口令 SHA-256 派生）
+    secret: ${SBAI_LICENSE_SECRET:}
+  schedule:
+    lease:
+      # 多节点调度租约（防 SchedulerTick/缓存预热重复执行）：
+      # auto（默认，Redis 优先、异常降级 DB，fail-closed）/ redis / db / off（单机部署）
+      mode: ${SBAI_SCHEDULE_LEASE_MODE:auto}
+      # 租约 TTL（秒），需小于调度扫描间隔 60s，防节点宕机后租约悬挂
+      ttl-seconds: ${SBAI_SCHEDULE_LEASE_TTL_SECONDS:55}
+  screenshot:
+    # 截图 sidecar（sbai-shot，Playwright + Chromium 独立容器）：
+    # 缩略图生成/每日预热/报表 PDF 预留。未部署时保持关闭，功能整体降级
+    enabled: ${SBAI_SHOT_ENABLED:false}
+    base-url: ${SBAI_SHOT_URL:http://localhost:9500}
+    # 与 sidecar 容器的 SHOT_SECRET 一致；未配置视为不可用
+    secret: ${SBAI_SHOT_SECRET:}
+    # 前端可访问地址（拼看板渲染 URL）
+    app-url: ${SBAI_SHOT_APP_URL:http://localhost/}
+    # 缩略图预热 cron（6 段含秒；仅刷新已生成过缩略图的看板）
+    warm-cron: ${SBAI_SHOT_WARM_CRON:0 10 5 * * *}
   ai:
     provider: mock          # mixed | api | ollama | mock
     base-url: ${AI_BASE_URL:https://api.deepseek.com/v1}

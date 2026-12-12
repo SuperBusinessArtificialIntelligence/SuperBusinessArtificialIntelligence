@@ -138,7 +138,7 @@ class ApiContractRegressionTest {
     void aiExtrasContract() {
         assertEndpoints(ai.businessintelligence.ai.controller.AiController.class,
             "/ai/query", "/ai/attribution", "/ai/insights/explain", "/ai/insights/attribute",
-            "/ai/rag/ask", "/ai/nl2sql", "/ai/sessions", "/ai/forecast");
+            "/ai/rag/ask", "/ai/nl2sql", "/ai/sessions", "/ai/forecast", "/ai/anomalies");
     }
 
     @Test

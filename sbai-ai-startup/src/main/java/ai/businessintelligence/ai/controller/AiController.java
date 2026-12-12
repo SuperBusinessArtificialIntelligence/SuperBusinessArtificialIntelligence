@@ -48,6 +48,9 @@ public class AiController {
     public ApiResponse<?> forecast(@RequestBody Object data) { return ApiResponse.ok(forecastService.forecast(data)); }
     @GetMapping("/forecast")
     public ApiResponse<?> forecastGet() { return ApiResponse.ok(forecastService.forecast(null)); }
+    /** 异常检测（z-score + IQR 双口径，真实统计） */
+    @PostMapping("/anomalies")
+    public ApiResponse<?> anomalies(@RequestBody Object data) { return ApiResponse.ok(forecastService.detectAnomalies(data)); }
     @GetMapping("/attribution")
     public ApiResponse<?> attribution() { return ApiResponse.ok(insightService.attribute(null)); }
     @PostMapping("/query")
