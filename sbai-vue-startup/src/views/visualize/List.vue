@@ -2,11 +2,15 @@
 import { ref, onMounted, watch, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
-import { list as listDashboards, deleteDash, publish } from '@/api/dashboards';
+import { list as listDashboards, deleteDash, publish, exportBundle, importBundle, listAcl, addAcl, deleteAcl, generateThumbnail } from '@/api/dashboards';
+import { useAuthStore } from '@/stores/auth';
+import AclDialog from '@/components/admin/AclDialog.vue';
 import { t } from '@/i18n';
 
 const router = useRouter();
 const toast = useToast();
+const auth = useAuthStore();
+const isAdmin = computed(() => auth.isAdmin);
 const loading = ref(false);
 const activeTab = ref(0);
 const allDashboards = ref([]);
@@ -135,8 +139,73 @@ function newDashboard() {
     router.push({ name: 'visualize-edit', params: { id: 'new' } });
 }
 
-function handleImport() {
-    toast.add({ severity: 'info', summary: 'Import', detail: 'Import feature coming soon', life: 3000 });
+// ==================== 迁移包导出/导入（后端 API 已就绪） ====================
+
+const thumbnailLoadingId = ref(null);
+
+/** 生成缩略图（sbai-shot sidecar；未启用时后端 422，提示可先部署 sidecar） */
+async function generateThumbnailFor(dash) {
+    thumbnailLoadingId.value = dash.id;
+    try {
+        const res = await generateThumbnail(dash.id);
+        dash.thumbnailUrl = res.data?.thumbnailUrl || dash.thumbnailUrl;
+        toast.add({ severity: 'success', summary: t('viz.saved'), detail: '缩略图已生成', life: 2000 });
+    } catch (e) {
+        toast.add({
+            severity: 'warn',
+            summary: '缩略图未生成',
+            detail: e?.response?.data?.message || '截图服务未启用（需部署 sbai-shot sidecar 并配置 SBAI_SHOT_*）',
+            life: 4000
+        });
+    } finally {
+        thumbnailLoadingId.value = null;
+    }
+}
+
+async function exportDashboard(dash) {
+    try {
+        const res = await exportBundle(dash.id);
+        const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `dashboard-${dash.id}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.add({ severity: 'success', summary: 'Exported', detail: `Dashboard "${dash.name}" exported`, life: 2000 });
+    } catch (e) {
+        toast.add({ severity: 'error', summary: 'Export failed', detail: e.message || '无法导出该看板', life: 3000 });
+    }
+}
+
+const importInput = ref(null);
+
+function pickImportFile() {
+    importInput.value?.click();
+}
+
+async function onImportFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+        const bundle = JSON.parse(await file.text());
+        await importBundle(bundle, '-imported');
+        toast.add({ severity: 'success', summary: 'Imported', detail: '看板导入成功（新看板归属于当前用户）', life: 3000 });
+        await loadDashboards();
+    } catch (e) {
+        toast.add({ severity: 'error', summary: 'Import failed', detail: e.message || '看板包格式非法', life: 3000 });
+    }
+}
+
+// ==================== 看板访问规则（ACL，仅管理员） ====================
+
+const aclVisible = ref(false);
+const aclTarget = ref(null);
+
+function openAcl(dash) {
+    aclTarget.value = dash.id;
+    aclVisible.value = true;
 }
 </script>
 
@@ -154,7 +223,8 @@ function handleImport() {
         <div class="flex flex-wrap gap-2 items-center justify-between mb-6">
             <div class="flex flex-wrap gap-2">
                 <Button label="New Dashboard" icon="pi pi-plus" severity="primary" @click="newDashboard" />
-                <Button label="Import" icon="pi pi-upload" severity="secondary" outlined @click="handleImport" />
+                <Button label="Import" icon="pi pi-upload" severity="secondary" outlined @click="pickImportFile" />
+                <input ref="importInput" type="file" accept="application/json" class="hidden" @change="onImportFile" />
                 <Button :label="t('menu.dataScreen')" icon="pi pi-desktop" severity="secondary" size="small" @click="$router.push('/visualize/screen')" />
             </div>
             <div class="flex flex-wrap gap-3 items-center">
@@ -170,8 +240,24 @@ function handleImport() {
             <div v-for="dash in filteredDashboards" :key="dash.id" class="col-span-12 sm:col-span-6 lg:col-span-4 xl:col-span-3">
                 <Card class="relative group overflow-hidden">
                     <template #header>
-                        <div class="h-28 flex items-center justify-center" :style="{ background: dash.gradient }">
-                            <i class="pi pi-chart-bar text-white text-4xl opacity-60"></i>
+                        <div class="h-28 flex items-center justify-center relative" :style="{ background: dash.gradient }">
+                            <img
+                                v-if="dash.thumbnailUrl"
+                                :src="dash.thumbnailUrl"
+                                :alt="dash.name"
+                                class="absolute inset-0 w-full h-full object-cover"
+                            />
+                            <i v-else class="pi pi-chart-bar text-white text-4xl opacity-60"></i>
+                            <Button
+                                icon="pi pi-camera"
+                                severity="secondary"
+                                rounded
+                                text
+                                class="absolute top-1 right-1 z-10"
+                                v-tooltip.top="'生成缩略图'"
+                                :loading="thumbnailLoadingId === dash.id"
+                                @click="generateThumbnailFor(dash)"
+                            />
                         </div>
                     </template>
                     <template #title>
@@ -192,6 +278,8 @@ function handleImport() {
                         <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 rounded-lg z-10">
                             <Button icon="pi pi-eye" severity="secondary" rounded text raised @click="viewDashboard(dash.id)" />
                             <Button icon="pi pi-pencil" severity="info" rounded text raised @click="editDashboard(dash.id)" />
+                            <Button icon="pi pi-download" severity="contrast" rounded text raised v-tooltip.top="'导出迁移包'" @click="exportDashboard(dash)" />
+                            <Button v-if="isAdmin" icon="pi pi-lock" severity="warning" rounded text raised v-tooltip.top="'访问规则（ACL）'" @click="openAcl(dash)" />
                             <Button icon="pi pi-share-alt" severity="contrast" rounded text raised @click="shareDashboard(dash.id)" />
                             <Button icon="pi pi-trash" severity="danger" rounded text raised @click="deleteDashboard(dash.id)" />
                         </div>
@@ -199,6 +287,16 @@ function handleImport() {
                 </Card>
             </div>
         </div>
+
+        <AclDialog
+            v-model="aclVisible"
+            title="看板访问规则（ACL）"
+            :targetId="aclTarget"
+            withEffect
+            :loadFn="listAcl"
+            :addFn="addAcl"
+            :deleteFn="deleteAcl"
+        />
     </div>
 </template>
 

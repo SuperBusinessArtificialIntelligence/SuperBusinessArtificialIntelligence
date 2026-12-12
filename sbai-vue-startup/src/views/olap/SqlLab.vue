@@ -1,9 +1,11 @@
 <script setup>
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { list as listDatasources, getSchemas, getTables, getColumns, executeQuery } from '@/api/datasources';
+import { fetchHistory as fetchHistoryApi, recordHistory as recordHistoryApi, fetchSaved as fetchSavedApi, saveQuery as saveQueryApi, deleteSavedQuery as deleteSavedQueryApi } from '@/api/sqllab';
 import { useToast } from 'primevue/usetoast';
 import { useConfirm } from 'primevue/useconfirm';
 import { t } from '@/i18n';
+import { handleEditorKeydown } from '@/utils/sqlEditor';
 
 const toast = useToast();
 const confirm = useConfirm();
@@ -202,6 +204,16 @@ function commitRename() {
     editingName.value = '';
 }
 
+/** 编辑器键盘增强（Tab/Ctrl+/ 运行快捷键），Monaco 过审后由 sqlEditor 适配层无缝升级 */
+function onEditorKeydown(e) {
+    handleEditorKeydown(e, {
+        onRun: () => {
+            const tab = activeTab.value;
+            if (tab) run(tab);
+        }
+    });
+}
+
 async function run(tab) {
     if (!selectedDatasourceId.value) {
         toast.add({ severity: 'warn', summary: t('sqlLab.run'), detail: t('sqlLab.selectDatasource'), life: 3000 });
@@ -258,12 +270,27 @@ const history = ref([]);
 const showHistoryDialog = ref(false);
 
 function loadHistory() {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-        history.value = Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-        history.value = [];
-    }
+    // 服务端历史（可检索、跨设备）；失败回落 localStorage
+    fetchHistoryApi({ limit: 50 })
+        .then((res) => {
+            const items = res.data || [];
+            history.value = items.map((h) => ({
+                id: h.id,
+                datasourceId: h.datasourceId,
+                sql: h.sqlText,
+                time: h.durationMs != null ? `${(h.durationMs / 1000).toFixed(1)}s` : '',
+                updatedAt: h.createdAt,
+                server: true
+            }));
+        })
+        .catch(() => {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+                history.value = Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                history.value = [];
+            }
+        });
 }
 
 function persistHistory() {
@@ -276,14 +303,24 @@ function persistHistory() {
 
 function recordHistory(tab) {
     if (!tab.sql.trim()) return;
-    history.value.unshift({
-        id: Date.now() + Math.random(),
+    // 服务端历史（跨设备可检索）；失败回落 localStorage
+    recordHistoryApi({
         datasourceId: selectedDatasourceId.value,
         sql: tab.sql,
-        time: tab.time,
-        updatedAt: new Date().toISOString()
+        status: 'SUCCESS',
+        time: tab.time
+    }).then(() => {
+        if (showHistoryDialog.value) loadHistory();
+    }).catch(() => {
+        history.value.unshift({
+            id: Date.now() + Math.random(),
+            datasourceId: selectedDatasourceId.value,
+            sql: tab.sql,
+            time: tab.time,
+            updatedAt: new Date().toISOString()
+        });
+        persistHistory();
     });
-    persistHistory();
 }
 
 function loadHistoryItem(item) {
@@ -314,12 +351,26 @@ const showSavedDialog = ref(false);
 const saveName = ref('');
 
 function loadSaved() {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
-        savedQueries.value = Array.isArray(parsed) ? parsed : [];
-    } catch (e) {
-        savedQueries.value = [];
-    }
+    // 服务端保存查询（跨设备）；失败回落 localStorage
+    fetchSavedApi()
+        .then((res) => {
+            savedQueries.value = (res.data || []).map((q) => ({
+                id: q.id,
+                name: q.name,
+                datasourceId: q.datasourceId,
+                sql: q.sqlText,
+                updatedAt: q.createdAt,
+                server: true
+            }));
+        })
+        .catch(() => {
+            try {
+                const parsed = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+                savedQueries.value = Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                savedQueries.value = [];
+            }
+        });
 }
 
 function persistSaved() {
@@ -344,23 +395,31 @@ function confirmSaveQuery() {
     const tab = activeTab.value;
     if (!tab) return;
     const name = saveName.value.trim() || tab.sql.split('\n')[0].slice(0, 30) || t('sqlLab.defaultTabName');
-    const existing = savedQueries.value.find((q) => q.name === name);
-    const record = {
-        id: existing ? existing.id : Date.now() + Math.random(),
-        name,
-        datasourceId: selectedDatasourceId.value,
-        sql: tab.sql,
-        updatedAt: new Date().toISOString()
-    };
-    if (existing) {
-        savedQueries.value = savedQueries.value.map((q) => (q.id === existing.id ? record : q));
-    } else {
-        savedQueries.value.unshift(record);
-    }
-    persistSaved();
-    showSaveDialog.value = false;
-    saveName.value = '';
-    toast.add({ severity: 'success', summary: t('sqlLab.saveQuerySuccess'), detail: name, life: 2500 });
+    saveQueryApi({ name, datasourceId: selectedDatasourceId.value, sql: tab.sql })
+        .then(() => {
+            showSaveDialog.value = false;
+            saveName.value = '';
+            loadSaved();
+            toast.add({ severity: 'success', summary: t('sqlLab.saveQuerySuccess'), detail: name, life: 2500 });
+        })
+        .catch(() => {
+            // 本地兜底
+            const existing = savedQueries.value.find((q) => q.name === name);
+            const record = {
+                id: existing ? existing.id : Date.now() + Math.random(),
+                name,
+                datasourceId: selectedDatasourceId.value,
+                sql: tab.sql,
+                updatedAt: new Date().toISOString()
+            };
+            savedQueries.value = existing
+                ? savedQueries.value.map((q) => (q.id === existing.id ? record : q))
+                : [record, ...savedQueries.value];
+            persistSaved();
+            showSaveDialog.value = false;
+            saveName.value = '';
+            toast.add({ severity: 'success', summary: t('sqlLab.saveQuerySuccess'), detail: name, life: 2500 });
+        });
 }
 
 function loadSavedQuery(q) {
@@ -381,9 +440,12 @@ function deleteSavedQuery(q) {
         acceptLabel: t('common.delete'),
         rejectLabel: t('common.cancel'),
         accept: () => {
-            savedQueries.value = savedQueries.value.filter((s) => s.id !== q.id);
-            persistSaved();
-            toast.add({ severity: 'success', summary: t('common.delete'), detail: t('sqlLab.deleteQuery'), life: 2500 });
+            deleteSavedQueryApi(q.id)
+                .catch(() => { /* 服务端失败仍清理本地视图 */ })
+                .finally(() => {
+                    savedQueries.value = savedQueries.value.filter((s) => s.id !== q.id);
+                    toast.add({ severity: 'success', summary: t('common.delete'), detail: t('sqlLab.deleteQuery'), life: 2500 });
+                });
         }
     });
 }
@@ -483,6 +545,7 @@ function exportCsv(tab) {
                             spellcheck="false"
                             style="background: #1e1e2e; color: #cdd6f4; border: none; border-radius: 6px; padding: 12px; resize: vertical"
                             @input="onSqlInput"
+                            @keydown="onEditorKeydown"
                         />
                         <div class="flex items-center gap-3 text-xs text-surface-500">
                             <Tag v-if="tab.time" :value="t('sqlLab.runTime') + ': ' + tab.time" severity="info" />
