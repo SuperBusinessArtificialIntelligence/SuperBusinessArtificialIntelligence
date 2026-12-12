@@ -1,4 +1,4 @@
-﻿-- SBAI Super Business Artificial Intelligence Database Schema
+-- SBAI Super Business Artificial Intelligence Database Schema
 -- Database: sbai_master
 
 CREATE DATABASE IF NOT EXISTS sbai_master DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -11,10 +11,10 @@ USE sbai_master;
 -- ============================================================
 CREATE TABLE IF NOT EXISTS t_tenant (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
-    tenant_code VARCHAR(64) NOT NULL UNIQUE COMMENT '租户编码',
-    tenant_name VARCHAR(128) NOT NULL COMMENT '租户名称',
-    package_id VARCHAR(64) COMMENT '套餐ID',
-    status TINYINT DEFAULT 1 COMMENT '1-正常 2-试用 3-冻结 4-注销',
+    tenant_code VARCHAR(64) NOT NULL UNIQUE COMMENT '缂備礁顦遍崰鎰板春濞戞氨纾介柡宥庡亞閸?,
+    tenant_name VARCHAR(128) NOT NULL COMMENT '缂備礁顦遍崰鎰板春濞戙垹瑙︾€广儱娉?,
+    package_id VARCHAR(64) COMMENT '婵犻潧鍊归〃濠囁囩粈妗?,
+    status TINYINT DEFAULT 1 COMMENT '1-濠殿喗绻愮徊浠嬫偉?2-闁荤姴娲﹀ú婊堝极?3-闂佸憡鍔樺畷鐢靛垝?4-濠电偛顦崝鎴﹀绩?,
     max_users INT DEFAULT 100,
     max_datasources INT DEFAULT 50,
     max_storage_gb INT DEFAULT 100,
@@ -44,10 +44,12 @@ CREATE TABLE IF NOT EXISTS t_user (
     email VARCHAR(256),
     phone VARCHAR(32),
     avatar VARCHAR(512),
-    status TINYINT DEFAULT 1 COMMENT '1-正常 0-禁用',
+    tenant_id BIGINT COMMENT '闁圭鍋撻悘鐐靛仧椤倝骞嬮崙銈囩NULL 閻熸瑥妫旂拹鐔割渶濡鍚囩紒澶屽枑閸?1闁?,
+    status TINYINT DEFAULT 1 COMMENT '1-濠殿喗绻愮徊浠嬫偉?0-缂備礁鍊烽懗鍫曞极?,
     mfa_enabled TINYINT DEFAULT 0,
     pwd_expire_at DATETIME,
     login_fail_count INT DEFAULT 0,
+    locked_until DATETIME COMMENT '闂備礁銇樼粈渚€鎮炬ィ鍐ㄧ妞ゅ繐鎷嬮崜楣冩煛閸愩劎鍩ｆ俊顐㈡健閺佸秹宕奸妷蟺鈺呮煟閺嵮勵棤闁绘鍓熼弫?,
     last_login_at DATETIME,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -64,7 +66,7 @@ CREATE TABLE IF NOT EXISTS t_role (
     code VARCHAR(64) NOT NULL,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(256),
-    type TINYINT DEFAULT 1 COMMENT '1-系统内置 2-自定义',
+    type TINYINT DEFAULT 1 COMMENT '1-缂備緡鍨靛畷鐢靛垝濞差亜绀冮柛娑卞灣閺?2-闂佺厧顨庢禍婊堟偩閻愵剛鈻?,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_by VARCHAR(64),
@@ -78,8 +80,8 @@ CREATE TABLE IF NOT EXISTS t_permission (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     code VARCHAR(128) NOT NULL UNIQUE,
     name VARCHAR(128) NOT NULL,
-    resource_type VARCHAR(64) COMMENT '资源类型: dashboard/datasource/report/etc',
-    resource_action VARCHAR(64) COMMENT '操作: read/write/delete/admin',
+    resource_type VARCHAR(64) COMMENT '闁荤姍鍐仾缂侇煈鍠氶悮鍓ф嫚閼碱兘鍋? dashboard/datasource/report/etc',
+    resource_action VARCHAR(64) COMMENT '闂佺懓鐏濈粔宕囩礊? read/write/delete/admin',
     description VARCHAR(256),
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -116,7 +118,7 @@ CREATE TABLE IF NOT EXISTS t_connector_type (
     version VARCHAR(32),
     driver_class VARCHAR(256),
     default_port INT,
-    url_template VARCHAR(512) COMMENT 'JDBC URL模板',
+    url_template VARCHAR(512) COMMENT 'JDBC URL濠碘槅鍨崜婵嗩熆?,
     description VARCHAR(512),
     deleted TINYINT DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -126,15 +128,16 @@ CREATE TABLE IF NOT EXISTS t_connector_datasource (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     type_code VARCHAR(64) NOT NULL,
-    conn_config_json TEXT COMMENT '连接配置JSON(加密存储)',
+    conn_config_json TEXT COMMENT '闁哄鏅濋崑鐐垫暜閹绢喗鐓€鐎广儱娲ㄩ弸渚窼ON(闂佸憡姊绘慨鎾儊閹寸姭鍋撳☉娅亪宕?',
     description VARCHAR(512),
-    health_status TINYINT DEFAULT 1 COMMENT '1-正常 0-异常',
+    health_status TINYINT DEFAULT 1 COMMENT '1-濠殿喗绻愮徊浠嬫偉?0-閻庢鍠栭崐鎼佹偉?,
     last_heartbeat_at DATETIME,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_by VARCHAR(64),
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted TINYINT DEFAULT 0,
+    tenant_id BIGINT COMMENT '闁圭鍋撻悘鐐靛仧椤倝骞嬮崙銈囩NULL 閻熸瑥妫旂拹鐔割渶濡鍚囩紒澶屽枑閸?1闁?,
     INDEX idx_type (type_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -146,8 +149,8 @@ INSERT IGNORE INTO t_connector_type (id, code, name, category, version, driver_c
 (4, 'ORACLE', 'Oracle', 'RDBMS', '19c', 'oracle.jdbc.OracleDriver', 1521, 'jdbc:oracle:thin:@//{host}:{port}/{database}', 'Oracle database'),
 (5, 'SQLSERVER', 'SQL Server', 'RDBMS', '2022', 'com.microsoft.sqlserver.jdbc.SQLServerDriver', 1433, 'jdbc:sqlserver://{host}:{port};databaseName={database}', 'SQL Server'),
 (6, 'MARIADB', 'MariaDB', 'RDBMS', '11', 'org.mariadb.jdbc.Driver', 3306, 'jdbc:mariadb://{host}:{port}/{database}', 'MariaDB'),
-(7, 'DMDB', '达梦 DM', 'RDBMS', '8', 'dm.jdbc.driver.DmDriver', 5236, 'jdbc:dm://{host}:{port}', 'DM 达梦数据库'),
-(8, 'KINGBASE', '人大金仓 KingbaseES', 'RDBMS', 'V8', 'com.kingbase8.Driver', 54321, 'jdbc:kingbase8://{host}:{port}/{database}', 'KingbaseES 人大金仓'),
+(7, 'DMDB', '闁哄鐗忛崑鎾诲焻?DM', 'RDBMS', '8', 'dm.jdbc.driver.DmDriver', 5236, 'jdbc:dm://{host}:{port}', 'DM 闁哄鐗忛崑鎾诲焻閻㈢鏋侀柣妤€鐗嗙粊锕傚箹?),
+(8, 'KINGBASE', '婵炲瓨绮岄幖顐﹀Φ閸ヮ剚鐓傞柟瀛樼矌濞?KingbaseES', 'RDBMS', 'V8', 'com.kingbase8.Driver', 54321, 'jdbc:kingbase8://{host}:{port}/{database}', 'KingbaseES 婵炲瓨绮岄幖顐﹀Φ閸ヮ剚鐓傞柟瀛樼矌濞?),
 (9, 'TIDB', 'TiDB', 'RDBMS', '7', 'com.mysql.cj.jdbc.Driver', 4000, 'jdbc:mysql://{host}:{port}/{database}?useSSL={ssl}', 'TiDB'),
 (10, 'OCEANBASE', 'OceanBase', 'RDBMS', '4', 'com.mysql.cj.jdbc.Driver', 2883, 'jdbc:mysql://{host}:{port}/{database}?useSSL={ssl}', 'OceanBase'),
 (11, 'POLARDB', 'PolarDB', 'RDBMS', '2', 'com.mysql.cj.jdbc.Driver', 3306, 'jdbc:mysql://{host}:{port}/{database}?useSSL={ssl}', 'PolarDB'),
@@ -166,10 +169,10 @@ INSERT IGNORE INTO t_connector_type (id, code, name, category, version, driver_c
 (24, 'REDIS', 'Redis', 'Cache', '7', NULL, 6379, NULL, 'Redis cache'),
 (25, 'ELASTICSEARCH', 'Elasticsearch', 'Search', '8', NULL, 9200, NULL, 'Elasticsearch'),
 (26, 'SOLR', 'Apache Solr', 'Search', '9', NULL, 8983, NULL, 'Apache Solr'),
-(27, 'EXCEL', 'Excel 文件', 'File', '-', NULL, NULL, NULL, 'Excel file'),
-(28, 'CSV', 'CSV 文件', 'File', '-', NULL, NULL, NULL, 'CSV file'),
-(29, 'JSON', 'JSON 文件', 'File', '-', NULL, NULL, NULL, 'JSON file'),
-(30, 'PARQUET', 'Parquet 文件', 'File', '-', NULL, NULL, NULL, 'Parquet file'),
+(27, 'EXCEL', 'Excel 闂佸搫鍊稿ú锝呪枎?, 'File', '-', NULL, NULL, NULL, 'Excel file'),
+(28, 'CSV', 'CSV 闂佸搫鍊稿ú锝呪枎?, 'File', '-', NULL, NULL, NULL, 'CSV file'),
+(29, 'JSON', 'JSON 闂佸搫鍊稿ú锝呪枎?, 'File', '-', NULL, NULL, NULL, 'JSON file'),
+(30, 'PARQUET', 'Parquet 闂佸搫鍊稿ú锝呪枎?, 'File', '-', NULL, NULL, NULL, 'Parquet file'),
 (31, 'RESTAPI', 'RESTful API', 'API', '-', NULL, NULL, NULL, 'RESTful API'),
 (32, 'GRAPHQL', 'GraphQL API', 'API', '-', NULL, NULL, NULL, 'GraphQL API'),
 (33, 'KAFKA', 'Kafka', 'MQ', '3', NULL, 9092, NULL, 'Kafka message queue'),
@@ -190,6 +193,19 @@ INSERT IGNORE INTO t_connector_datasource (id, name, type_code, conn_config_json
 
 
 -- ============================================================
+-- DataSource Access Control闂佹寧绋戦悧濠囧汲閻旂厧绠叉い鏃傛櫕閻栬京绱掗悪娆忔－閸熷繘姊婚崒銈呮灍閻㈩垰鐖煎畷姘辨媼閸︻厾顦柣搴ㄦ涧缂嶅﹦绱?Superset database-level access闂?-- 闂佽桨鑳舵晶妤€鐣垫担绯曟敠闁归偊鍓涢幗鐘绘煕閿斿搫濮€妞ゎ偄顦靛畷姘枎閹邦収妲梺鎸庣☉婵傛梻鍒掓惔锝嗗枂闁告洦鍋勯悘鐔兼煕濞戞瑥鐏婇柤鍨灩閹叉挳骞掗弴鐑嗘/闂佹椿娼块崝宥夊春濞戙垺鏅柛顐ｇ箓閹搞倗绱掗悪鍛？闁诡喖锕畷銊ノ熺化鏇炰壕濞达絿顭堥悘锛勨偓鐐瑰€濈紓姘跺焵椤掆偓閹锋垹妲愬璺虹煑妞ゆ牗绋撻崣鈧柣鐘叉祩濠胶妲愰柆宥呯睄闁绘ü璀﹀鎰版煕閹烘挾鎳囩紒顕呭灣閹峰濡堕崨顖滐紱闂佽　鍋?-- ============================================================
+CREATE TABLE IF NOT EXISTS t_datasource_acl (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    datasource_id BIGINT NOT NULL,
+    role_code VARCHAR(64) COMMENT '闁荤喐鐟︾敮鐔哥珶婵犲嫮纾介柡宥庡亞閸ㄦ娊鏌ㄥ☉娆戔棩缂?user_id 闂佺厧鍢查崯鍧楁儍椤栨稓鈻旈柍褜鍓氶妵?,
+    user_id BIGINT,
+    created_by VARCHAR(64),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_acl_datasource (datasource_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- ============================================================
 -- OLAP Module
 -- ============================================================
 CREATE TABLE IF NOT EXISTS t_olap_cube (
@@ -197,10 +213,10 @@ CREATE TABLE IF NOT EXISTS t_olap_cube (
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512),
     source_table VARCHAR(256),
-    data_source_id BIGINT COMMENT '绑定数据源，可空',
+    data_source_id BIGINT COMMENT '缂傚倷鐒﹂崹鐢告偩妤ｅ啫鏋侀柣妤€鐗嗙粊锔界節瑜庨崝褏妲愬┑瀣煑妞ゆ牗澹曢弫?,
     dimensions_json JSON,
     measures_json JSON,
-    status TINYINT DEFAULT 0 COMMENT '0-草稿 1-已发布',
+    status TINYINT DEFAULT 0 COMMENT '0-闂佽壈妫勯ˇ閬嶁€?1-閻庣懓鎲¤ぐ鍐亹閸屾粍鏆?,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_by VARCHAR(64),
@@ -277,7 +293,7 @@ CREATE TABLE IF NOT EXISTS t_etl_pipeline (
     dag_definition_json JSON,
     schedule_cron VARCHAR(64),
     run_mode VARCHAR(16) DEFAULT 'batch' COMMENT 'batch/stream',
-    status TINYINT DEFAULT 0 COMMENT '0-草稿 1-运行中 2-完成 3-失败',
+    status TINYINT DEFAULT 0 COMMENT '0-闂佽壈妫勯ˇ閬嶁€?1-闁哄鏅滈崝姗€銆侀幋鐐碘枖?2-闁诲海鎳撻張顒勫垂?3-婵犮垺鍎肩划鍓ф喆?,
     last_run_at DATETIME,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -290,7 +306,7 @@ CREATE TABLE IF NOT EXISTS t_etl_pipeline (
 CREATE TABLE IF NOT EXISTS t_etl_task_run (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     pipeline_id BIGINT NOT NULL,
-    status TINYINT DEFAULT 0 COMMENT '0-运行中 1-成功 2-失败',
+    status TINYINT DEFAULT 0 COMMENT '0-闁哄鏅滈崝姗€銆侀幋鐐碘枖?1-闂佺懓鐡ㄩ崝鏇熸叏?2-婵犮垺鍎肩划鍓ф喆?,
     started_at DATETIME,
     finished_at DATETIME,
     log TEXT,
@@ -327,9 +343,10 @@ CREATE TABLE IF NOT EXISTS t_visual_dashboard (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512),
-    layout_json JSON COMMENT '拖拽布局配置',
+    layout_json JSON COMMENT '闂佸綊鏀遍悧妤冣偓姘虫硶閺侇噣宕橀妸褎鎷遍梻浣规緲缁夊爼鎮?,
     auto_refresh_seconds INT DEFAULT 0,
-    share_status TINYINT DEFAULT 0 COMMENT '0-未发布 1-已发布',
+    share_status TINYINT DEFAULT 0,
+    tenant_id BIGINT COMMENT '閹碘偓鐏炵偟顫ら幋鍑ょ礄NULL 鐟欏棔璐熸妯款吇缁夌喐鍩?1閿?,
     tags VARCHAR(512),
     thumbnail_url VARCHAR(512),
     created_by VARCHAR(64),
@@ -346,14 +363,57 @@ CREATE TABLE IF NOT EXISTS t_visual_chart (
     description VARCHAR(512),
     chart_type VARCHAR(64) NOT NULL COMMENT 'bar/line/pie/scatter/etc',
     data_source_id BIGINT,
-    dataset_config_json JSON COMMENT '数据集SQL配置',
-    chart_config_json JSON COMMENT '图表样式配置',
+    dataset_config_json JSON COMMENT '闂佽桨鑳舵晶妤€鐣垫笟鈧鍧楀传閻曠嫸闂備焦婢樼粔鍫曟偪?,
+    chart_config_json JSON COMMENT '闂佹悶鍎插畷姗€濡撮崘顔煎唨鐎瑰嫭澹嗙涵鈧梻浣规緲缁夊爼鎮?,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_by VARCHAR(64),
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted TINYINT DEFAULT 0,
+    tenant_id BIGINT COMMENT '闁圭鍋撻悘鐐靛仧椤倝骞嬮崙銈囩NULL 閻熸瑥妫旂拹鐔割渶濡鍚囩紒澶屽枑閸?1闁?,
     INDEX idx_datasource (data_source_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE IF NOT EXISTS t_sql_history (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    username VARCHAR(64),
+    datasource_id BIGINT,
+    sql_text TEXT NOT NULL,
+    status VARCHAR(16) COMMENT 'SUCCESS/ERROR',
+    duration_ms INT DEFAULT 0,
+    row_count INT DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_sql_history_user (user_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE IF NOT EXISTS t_saved_query (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    datasource_id BIGINT,
+    sql_text TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_saved_query (user_id, name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+CREATE TABLE IF NOT EXISTS t_visual_dataset (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(128) NOT NULL,
+    description VARCHAR(512),
+    datasource_id BIGINT NOT NULL,
+    sql_text TEXT NOT NULL,
+    columns_json JSON,
+    created_by VARCHAR(64),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_by VARCHAR(64),
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deleted TINYINT DEFAULT 0,
+    tenant_id BIGINT COMMENT '鎵€灞炵鎴凤紙NULL 瑙嗕负榛樿绉熸埛 1锛?,
+    INDEX idx_dataset_datasource (datasource_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 
@@ -361,7 +421,7 @@ CREATE TABLE IF NOT EXISTS t_visual_dashboard_chart (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     dashboard_id BIGINT NOT NULL,
     chart_id BIGINT NOT NULL,
-    position_json JSON COMMENT '图表在仪表盘中的位置',
+    position_json JSON COMMENT '闂佹悶鍎插畷姗€濡撮崘顔兼嵍闁靛鍊曞畷鏇㈡偠濞戞牕濡挎繛鎻掔箲缁嬪顢橀悩宕囨殸婵炶揪绲界粔鍫曟偪?,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uk_dashboard_chart (dashboard_id, chart_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -382,6 +442,7 @@ CREATE TABLE IF NOT EXISTS t_report_definition (
     last_run_at DATETIME,
     created_by_user_id BIGINT,
     export_format VARCHAR(32) DEFAULT 'pdf',
+    tenant_id BIGINT COMMENT '闁圭鍋撻悘鐐靛仧椤倝骞嬮崙銈囩NULL 閻熸瑥妫旂拹鐔割渶濡鍚囩紒澶屽枑閸?1闁?,
     status TINYINT DEFAULT 0,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -399,11 +460,11 @@ CREATE TABLE IF NOT EXISTS t_metric_definition (
     code VARCHAR(128) NOT NULL,
     name VARCHAR(128) NOT NULL,
     description VARCHAR(512),
-    expression TEXT COMMENT '指标计算表达式',
+    expression TEXT COMMENT '闂佸湱顭堝ú锕傛偉閿濆洦濯奸柨娑樺閺嗩剟鎮跺☉鏍у闁规椿浜滈?,
     aggregation_type VARCHAR(32) COMMENT 'SUM/AVG/COUNT/DISTINCT/MIN/MAX',
     data_source_id BIGINT,
     source_table VARCHAR(256),
-    dimension_fields TEXT COMMENT '维度字段列表',
+    dimension_fields TEXT COMMENT '缂傚倷鐒﹀娆戔偓鐟扮－閳ь剚绋掗〃鍡涱敊瀹€鍕婵°倕瀚ㄩ埀?,
     filter_condition TEXT,
     unit VARCHAR(32),
     refresh_interval INT DEFAULT 3600,
@@ -438,7 +499,7 @@ CREATE TABLE IF NOT EXISTS t_ai_agent_session (
     user_id BIGINT NOT NULL,
     title VARCHAR(256),
     agent_type VARCHAR(64) COMMENT 'DATA_ANALYSIS/NL2SQL/CHART_RECOMMEND/INSIGHT/PREDICT',
-    context_json JSON COMMENT '会话上下文',
+    context_json JSON COMMENT '婵炴潙鍚嬫穱娲儊閼恒儳鈻斿┑鐘辫兌閻熸捇鏌?,
     status TINYINT DEFAULT 1,
     created_by VARCHAR(64),
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -639,7 +700,7 @@ CREATE TABLE IF NOT EXISTS t_notification_record (
     title VARCHAR(256),
     content TEXT,
     channel VARCHAR(32),
-    status TINYINT DEFAULT 0 COMMENT '0-待发送 1-已发送 2-发送失败',
+    status TINYINT DEFAULT 0 COMMENT '0-閻庡灚婢橀幊搴ゃ亹閸岀偞鐒?1-閻庣懓鎲¤ぐ鍐亹閸岀偞鐒?2-闂佸憡鐟﹂崹鍧楀焵椤戣法顦﹂柕鍥ㄥ灩閹?,
     read_flag TINYINT DEFAULT 0,
     sent_at DATETIME,
     read_at DATETIME,
@@ -661,8 +722,8 @@ CREATE TABLE IF NOT EXISTS t_monitor_audit_log (
     detail_json JSON,
     client_ip VARCHAR(64),
     user_agent VARCHAR(512),
-    duration INT DEFAULT 0 COMMENT '执行耗时(ms)',
-    status TINYINT DEFAULT 1 COMMENT '1-成功 0-失败',
+    duration INT DEFAULT 0 COMMENT '闂佸湱鐟抽崱鈺傛杸闂佽偐澧楅〃鍡楊渻?ms)',
+    status TINYINT DEFAULT 1 COMMENT '1-闂佺懓鐡ㄩ崝鏇熸叏?0-婵犮垺鍎肩划鍓ф喆?,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_user (user_id),
     INDEX idx_action (action),
@@ -689,7 +750,7 @@ CREATE TABLE IF NOT EXISTS t_system_config (
 CREATE TABLE IF NOT EXISTS t_system_backup (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     type VARCHAR(32) COMMENT 'full/incremental',
-    status TINYINT DEFAULT 0 COMMENT '0-进行中 1-完成 2-失败',
+    status TINYINT DEFAULT 0 COMMENT '0-闁哄鏅滅粙鏍€侀幋鐐碘枖?1-闁诲海鎳撻張顒勫垂?2-婵犮垺鍎肩划鍓ф喆?,
     file_path VARCHAR(512),
     file_size BIGINT DEFAULT 0,
     started_at DATETIME,
@@ -702,28 +763,28 @@ CREATE TABLE IF NOT EXISTS t_system_backup (
 -- ============================================================
 -- Initial Data
 -- ============================================================
-INSERT INTO t_tenant (id, tenant_code, tenant_name) VALUES (1, 'default', '默认租户');
+INSERT INTO t_tenant (id, tenant_code, tenant_name) VALUES (1, 'default', '婵帗绋掗…鍫ヮ敇閼姐倗鐭撻柣鏃傤焾閻?);
 
 
-INSERT INTO t_role (id, code, name, type) VALUES (1,  'ROLE_ADMIN',  '系统管理员',  1), (2,  'ROLE_ANALYST',  '数据分析师',  1), (3,  'ROLE_USER',  '普通用户',  1);
+INSERT INTO t_role (id, code, name, type) VALUES (1,  'ROLE_ADMIN',  '缂備緡鍨靛畷鐢靛垝閾忓湱涓嶉柨娑樺閸婄偤鏌?,  1), (2,  'ROLE_ANALYST',  '闂佽桨鑳舵晶妤€鐣垫笟鈧畷姘跺幢濡皷鍋撻悾灞炬殰?,  1), (3,  'ROLE_USER',  '闂佸搫鎷嬮崳锝夊焵椤掍焦鐨戦柡浣靛€濋獮?,  1);
 
 
 INSERT INTO t_permission (id, code, name, resource_type, resource_action) VALUES
-(1, 'dashboard:read', '查看仪表盘', 'dashboard', 'read'),
-(2, 'dashboard:write', '编辑仪表盘', 'dashboard', 'write'),
-(3, 'dashboard:delete', '删除仪表盘', 'dashboard', 'delete'),
-(4, 'dashboard:admin', '管理仪表盘', 'dashboard', 'admin'),
-(5, 'datasource:read', '查看数据源', 'datasource', 'read'),
-(6, 'datasource:write', '编辑数据源', 'datasource', 'write'),
-(7, 'datasource:delete', '删除数据源', 'datasource', 'delete'),
-(8, 'report:read', '查看报表', 'report', 'read'),
-(9, 'report:write', '编辑报表', 'report', 'write'),
-(10, 'report:export', '导出报表', 'report', 'export'),
-(11, 'user:admin', '用户管理', 'user', 'admin'),
-(12, 'system:admin', '系统管理', 'system', 'admin'),
-(13, 'ai:query', 'AI查询', 'ai', 'read'),
-(14, 'etl:manage', 'ETL管理', 'etl', 'write'),
-(15, 'metric:read', '查看指标', 'metric', 'read');
+(1, 'dashboard:read', '闂佸搫琚崕鍐诧耿閸涱喚顩锋い蹇撴储閳ь剙鍟撮幆?, 'dashboard', 'read'),
+(2, 'dashboard:write', '缂傚倸鍊归悧鐐垫椤愶絿顩锋い蹇撴储閳ь剙鍟撮幆?, 'dashboard', 'write'),
+(3, 'dashboard:delete', '闂佸憡甯炴繛鈧繛鍛缁傛帡顢旈崶銉㈠亾閸愵喗鍎?, 'dashboard', 'delete'),
+(4, 'dashboard:admin', '缂備胶濯寸槐鏇㈠箖婵犲啰顩锋い蹇撴储閳ь剙鍟撮幆?, 'dashboard', 'admin'),
+(5, 'datasource:read', '闂佸搫琚崕鍐诧耿閸涙潙鏋侀柣妤€鐗嗙粊锔界節?, 'datasource', 'read'),
+(6, 'datasource:write', '缂傚倸鍊归悧鐐垫椤愶箑鏋侀柣妤€鐗嗙粊锔界節?, 'datasource', 'write'),
+(7, 'datasource:delete', '闂佸憡甯炴繛鈧繛鍛叄瀵偊鎮ч崼婵堛偊濠?, 'datasource', 'delete'),
+(8, 'report:read', '闂佸搫琚崕鍐诧耿閸涙潙绠柕澶堝妸閳?, 'report', 'read'),
+(9, 'report:write', '缂傚倸鍊归悧鐐垫椤愶箑绠柕澶堝妸閳?, 'report', 'write'),
+(10, 'report:export', '闁诲海鏁搁崢褔宕甸銏犵闁靛鍔婇埀?, 'report', 'export'),
+(11, 'user:admin', '闂佹椿娼块崝宥夊春濞戞氨涓嶉柨娑樺閸?, 'user', 'admin'),
+(12, 'system:admin', '缂備緡鍨靛畷鐢靛垝閾忓湱涓嶉柨娑樺閸?, 'system', 'admin'),
+(13, 'ai:query', 'AI闂佸搫琚崕鎾敋?, 'ai', 'read'),
+(14, 'etl:manage', 'ETL缂備胶濯寸槐鏇㈠箖?, 'etl', 'write'),
+(15, 'metric:read', '闂佸搫琚崕鍐诧耿閸涙潙绠伴柛銉ｅ妿閸?, 'metric', 'read');
 
 
 INSERT INTO t_role_permission (role_id, permission_id) VALUES
@@ -734,7 +795,7 @@ INSERT INTO t_role_permission (role_id, permission_id) VALUES
 
 
 -- ============================================================
--- Data Entry Module (填报)
+-- Data Entry Module (婵犻潧顦介崑鍛叏?
 -- ============================================================
 CREATE TABLE IF NOT EXISTS t_data_entry_form (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -764,7 +825,7 @@ CREATE TABLE IF NOT EXISTS t_data_entry_record (
 
 
 -- ============================================================
--- IM Integration Module (钉钉/飞书/企微)
+-- IM Integration Module (闂備浇妫勯ˇ鐢稿箯?婵＄偛顑囬崑姗€宕?婵炴挳妫跨粈浣圭?
 -- ============================================================
 CREATE TABLE IF NOT EXISTS t_im_config (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -782,13 +843,42 @@ CREATE TABLE IF NOT EXISTS t_im_config (
 -- System Config Seed Data
 -- ============================================================
 INSERT INTO t_system_config (config_key, config_value, config_group, description) VALUES
-('site.name', 'Super Business Artificial Intelligence', 'system', '站点名称'),
-('site.logo', '/logo.png', 'system', 'Logo路径'),
-('auth.token_expire_hours', '24', 'auth', 'Token过期时间(小时)'),
-('auth.max_login_attempts', '5', 'auth', '最大登录尝试次数'),
-('email.smtp_host', 'smtp.example.com', 'email', 'SMTP服务器'),
-('email.smtp_port', '587', 'email', 'SMTP端口'),
-('ai.default_model', 'gpt-4', 'ai', '默认AI模型'),
-('storage.type', 'local', 'storage', '存储类型'),
-('embed.secret', 'change-this-to-a-random-secret', 'embed', '嵌入BI Token密钥'),
-('embed.expire_hours', '24', 'embed', '嵌入Token过期时间');
+('site.name', 'Super Business Artificial Intelligence', 'system', '缂備焦姊归悷褔宕戦敐澶婅Е鐎广儱娉?),
+('site.logo', '/logo.png', 'system', 'Logo闁荤姳璀﹂崹鎵?),
+('auth.token_expire_hours', '24', 'auth', 'Token闁哄鏅涘ú锕€锕㈤敓鐘茬睄闁割偅娲橀敍?闁诲繐绻愮换鎴濐渻?'),
+('auth.max_login_attempts', '5', 'auth', '闂佸搫鐗冮崑鎾愁熆閸棗鎳忛銏㈡喐閻楀牊绀€闁汇劌澧介幏鐘诲即閻曚礁浠归梺?),
+('email.smtp_host', 'smtp.example.com', 'email', 'SMTP闂佸搫鐗嗙粔瀛樻叏閻旂厧闂?),
+('email.smtp_port', '587', 'email', 'SMTP缂備焦妫忛崹鎷屻亹?),
+('ai.default_model', 'gpt-4', 'ai', '婵帗绋掗…鍫ヮ敇缁嚘濠碘槅鍨埀顒€纾埀?),
+('storage.type', 'local', 'storage', '闁诲孩绋掗敋闁稿绉堕悮鍓ф嫚閼碱兘鍋?),
+('embed.secret', 'change-this-to-a-random-secret', 'embed', '閻庤鎸搁懟顖炲矗閸滅攢 Token闁诲酣娼уΛ婵嬪箰?),
+('embed.expire_hours', '24', 'embed', '閻庤鎸搁懟顖炲矗閸濐摰ken闁哄鏅涘ú锕€锕㈤敓鐘茬睄闁割偅娲橀敍?);
+
+
+-- 调度租约（多节点防重复执行）：节点抢占 expire_at 过期/为空的行即获得本轮调度权
+CREATE TABLE IF NOT EXISTS t_schedule_lease (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    lease_name VARCHAR(64) NOT NULL COMMENT '租约名：scheduler-tick / cache-warm',
+    holder VARCHAR(128) COMMENT '持有节点标识 hostname-pid',
+    expire_at DATETIME COMMENT '租约到期时间；为空=已释放，可被抢占',
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_schedule_lease_name (lease_name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+
+-- 注释层（对齐 Superset Annotations 基础能力）
+-- chart_id 为空 = 看板级注释（作用于全部图表）；time_value 匹配 x 轴类目/时间值，end_value 有值时为区间注释
+CREATE TABLE IF NOT EXISTS t_annotation (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    dashboard_id BIGINT NOT NULL,
+    chart_id BIGINT,
+    time_value VARCHAR(128) NOT NULL COMMENT 'x 轴匹配值',
+    end_value VARCHAR(128) COMMENT '区间注释右端点（可选）',
+    label VARCHAR(255),
+    color VARCHAR(16),
+    created_by VARCHAR(64),
+    tenant_id BIGINT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_annotation_dashboard (dashboard_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
