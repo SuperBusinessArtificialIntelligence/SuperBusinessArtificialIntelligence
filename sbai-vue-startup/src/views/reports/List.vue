@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
 import { list as listReports, update as updateReport, deleteReport, exportReport, generate, getSchedule, updateSchedule } from '@/api/reports';
+import { list as listDashboards } from '@/api/dashboards';
 import { t } from '@/i18n';
 
 const router = useRouter();
@@ -53,10 +54,11 @@ async function saveSchedule() {
     }
 }
 
-// —— 数据源配置（SQL / 表两种模式，保存时后端做只读与白名单校验）——
+// —— 数据源配置（SQL / 表两种模式，保存时后端做只读与白名单校验；可挂接看板生成截图 PDF 附件）——
 const sourceDialog = ref(false);
-const sourceForm = ref({ id: null, name: '', dataSourceId: null, mode: 'table', sql: '', table: '', columns: '', where: '', orderBy: '' });
+const sourceForm = ref({ id: null, name: '', dataSourceId: null, mode: 'table', sql: '', table: '', columns: '', where: '', orderBy: '', dashboardId: null });
 const existingSourceConfig = ref({});
+const dashboardsForAttach = ref([]);
 
 function parseConfig(row) {
     const raw = row.templateConfigJson;
@@ -81,9 +83,21 @@ function openSource(row) {
         table: config.table || '',
         columns: Array.isArray(config.columns) ? config.columns.join(', ') : '',
         where: Array.isArray(config.where) ? config.where.join(' AND ') : '',
-        orderBy: config.orderBy || ''
+        orderBy: config.orderBy || '',
+        dashboardId: config.dashboardId ? Number(config.dashboardId) : null
     };
+    loadDashboardsForAttach();
     sourceDialog.value = true;
+}
+
+async function loadDashboardsForAttach() {
+    if (dashboardsForAttach.value.length) return;
+    try {
+        const res = await listDashboards();
+        dashboardsForAttach.value = (res.data || []).map((d) => ({ label: d.name || `看板 #${d.id}`, value: d.id }));
+    } catch (e) {
+        console.debug('dashboards for attach skip', e);
+    }
 }
 
 function splitList(text, separator) {
@@ -111,6 +125,9 @@ async function saveSource() {
         if (f.orderBy.trim()) next.orderBy = f.orderBy.trim(); else delete next.orderBy;
         delete next.sql;
     }
+    // 看板挂接：配置后 PDF 导出/定时附件为看板截图（sidecar 未启用时降级）
+    if (f.dashboardId) next.dashboardId = f.dashboardId;
+    else delete next.dashboardId;
     try {
         await updateReport(f.id, {
             dataSourceId: f.dataSourceId ? Number(f.dataSourceId) : null,
@@ -334,6 +351,22 @@ async function handleGenerate(id) {
                 </div>
             </template>
             <div class="text-xs text-surface-400">生成与定时导出将使用此配置；未配置时保留旧演示数据源。</div>
+            <Divider />
+            <div>
+                <label class="block font-medium mb-1">看板挂接（可选：PDF 导出与定时附件改为看板截图）</label>
+                <Select
+                    v-model="sourceForm.dashboardId"
+                    :options="dashboardsForAttach"
+                    optionLabel="label"
+                    optionValue="value"
+                    class="w-full"
+                    placeholder="选择看板（留空 = 不挂接）"
+                    :showClear="true"
+                />
+                <div class="text-xs text-surface-400 mt-1">
+                    挂接后：PDF 导出为看板截图页（需部署截图 sidecar）；定时 EMAIL 订阅随邮件附 PDF，sidecar 失败自动降级为 xlsx 数据附件。
+                </div>
+            </div>
         </div>
         <template #footer>
             <Button label="取消" severity="secondary" @click="sourceDialog = false" />

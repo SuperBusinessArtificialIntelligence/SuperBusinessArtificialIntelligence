@@ -102,4 +102,25 @@ public class ReportController {
             .contentType(MediaType.parseMediaType(contentType))
             .body(data);
     }
+
+    /**
+     * 报表附件预生成/下载（与定时分发同源逻辑）：
+     * 挂接看板 → 截图 PDF（sidecar 失败降级 xlsx 数据）；SQL/表模式 → xlsx 数据。
+     * 用于前端"下载附件"按钮与人工验证 sidecar 链路。
+     */
+    @GetMapping("/{id}/attachment")
+    public ResponseEntity<byte[]> attachment(@PathVariable Long id) {
+        Map<String, Object> attachment = reportService.generateAttachment(id);
+        if (attachment == null) {
+            return ResponseEntity.noContent().build();
+        }
+        String filename = String.valueOf(attachment.get("filename"));
+        byte[] bytes = (byte[]) attachment.get("bytes");
+        MediaType mediaType = filename.endsWith(".pdf") ? MediaType.APPLICATION_PDF
+            : MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        return ResponseEntity.ok()
+            .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+            .contentType(mediaType)
+            .body(bytes);
+    }
 }

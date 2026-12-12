@@ -146,10 +146,18 @@ public class SchedulerTick {
                     log.info("报表调度生成 id={} cron={}", report.getId(), report.getScheduleCron());
                     Map<String, Object> generated = service.generateReport(report.getId());
                     service.markScheduledRun(report.getId(), now);
+                    // 附件：挂接看板 → 截图 PDF（sidecar 失败降级 xlsx 数据）；SQL/表模式 → xlsx 数据附件；演示类型不带附件
+                    Map<String, Object> attachment = null;
+                    try {
+                        attachment = service.generateAttachment(report.getId());
+                    } catch (Exception ex) {
+                        log.warn("报表附件生成失败 id={} : {}", report.getId(), ex.getMessage());
+                    }
                     String title = "定时报表已生成：" + report.getName();
                     String content = "生成时间 " + now
                         + "，rowCount=" + generated.getOrDefault("rowCount", "-")
-                        + (generated.containsKey("error") ? "，错误：" + generated.get("error") : "");
+                        + (generated.containsKey("error") ? "，错误：" + generated.get("error") : "")
+                        + (attachment != null ? "，附件：" + attachment.get("filename") + "（EMAIL 渠道随邮件发送；IM/站内请到报表中心下载）" : "");
                     if (notifications != null) {
                         NotificationRecord record = new NotificationRecord();
                         record.setUserId(report.getCreatedByUserId() == null ? 1L : report.getCreatedByUserId());
@@ -163,8 +171,11 @@ public class SchedulerTick {
                     try {
                         ReportSubscriptionService subs = subscriptionServices.getIfAvailable();
                         if (subs != null) {
-                            int n = subs.notifySubscribers(report.getId(), title, content);
-                            log.info("报表订阅通知已推送 count={}", n);
+                            int n = attachment != null
+                                ? subs.notifySubscribersWithAttachment(report.getId(), title, content,
+                                    String.valueOf(attachment.get("filename")), (byte[]) attachment.get("bytes"))
+                                : subs.notifySubscribers(report.getId(), title, content);
+                            log.info("报表订阅通知已推送 count={} attachment={}", n, attachment != null ? attachment.get("filename") : "-");
                         }
                     } catch (Exception ex) {
                         log.warn("报表订阅通知失败 id={} : {}", report.getId(), ex.getMessage());

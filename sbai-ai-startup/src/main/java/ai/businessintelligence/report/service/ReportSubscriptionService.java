@@ -46,11 +46,24 @@ public class ReportSubscriptionService {
 
     /** 定时报表完成后向订阅者推送 */
     public int notifySubscribers(Long reportId, String title, String content) {
+        return notifySubscribersWithAttachment(reportId, title, content, null, null);
+    }
+
+    /**
+     * 带附件推送：EMAIL 渠道订阅者收到附件（PDF 截图或 xlsx 数据）；
+     * IM/站内渠道无文件通道，附件信息由调用方并入正文文案。
+     */
+    public int notifySubscribersWithAttachment(Long reportId, String title, String content, String attachmentName, byte[] attachmentBytes) {
         List<ReportSubscription> subs = subscriptionDao.findByReportId(reportId);
+        boolean hasAttachment = attachmentBytes != null && attachmentBytes.length > 0 && attachmentName != null;
         int count = 0;
         for (ReportSubscription sub : subs) {
             try {
-                notificationService.notifyUser(sub.getUserId(), "REPORT", title, content, sub.getChannel());
+                if (hasAttachment) {
+                    notificationService.notifyUserWithAttachment(sub.getUserId(), "REPORT", title, content, sub.getChannel(), attachmentName, attachmentBytes);
+                } else {
+                    notificationService.notifyUser(sub.getUserId(), "REPORT", title, content, sub.getChannel());
+                }
                 count++;
             } catch (Exception ignored) {
                 // 单个订阅失败不影响其他订阅者

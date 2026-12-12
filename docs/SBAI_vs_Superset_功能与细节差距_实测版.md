@@ -439,6 +439,7 @@ SBAI 的等价物是 `t_olap_cube` 与 `dataset_config_json`，但图表并不�
 | V3.1 | 2026-12-12 | P4-B 体验内核三项落地（零新增依赖）：① 自由栅格仪表盘布局（12 列 {x,y,w,h}、编辑器拖拽移动/手柄缩放/坐标输入、autoPlace 补空隙、重叠自动下移、旧布局编辑器侧自动迁移，后端导入导出兼容包装格式）；② 全局时间范围（看板级 timeColumn+起止，仅注入未自带时间列的图表，运行时可覆盖并同步 URL）；③ 注释层（t_annotation 看板/图表两级作用域、markLine/markArea 渲染、租户隔离、管理 UI，migration_023）；356 后端 + 94 前端测试全绿（见第 32 节）。剩余短板 5 → 2 |
 | V3.2 | 2026-12-12 | P4-C 两线落地：① 截图 sidecar 全链路（sbai-shot 容器：/shot、/pdf、x-shot-key 鉴权、compose profile shot；后端 ScreenshotClient + ThumbnailService：EDIT 权限 + 服务 token 渲染 + data URI 落库 + 每日预热 + 前端缩略图卡片，migration 无、362 后端测试全绿）——6.12 缩略图 ❌→✅（启用条件：部署 sidecar + SBAI_SHOT_* env）；② Monaco/SCA（申请包 docs/SCA申请_Monaco编辑器.md + sqlEditor.js 适配层：Tab/Ctrl+/ 快捷键增强已上线，Monaco 过审后零改动接入）——4.1 SQL 编辑器 ❌→🔧；前端 100 测试全绿（见第 33 节）。剩余短板：Monaco 等审、插件/MCP/CLI（P4-D） |
 | V3.3 | 2026-12-12 | P4-D 三项落地（零新增依赖）：① MCP 服务端（JSON-RPC 2.0，POST /api/v1/mcp，5 工具：资产发现/图表语义取数/只读 SQL；全走 ACL/RLS/列权限/租户/SqlGuard 无旁路；行数裁剪 200/500；370 后端测试全绿）——矩阵 10.1 ❌→✅（读类口径），AI 能力从演示级转向真实可用；② 零依赖 CLI（登录/资产/只读 SQL/迁移包导出导入，cli/sbai.mjs）——11.9 ❌→✅；③ chartRegistry 插件注册表地基（第三方图表类型注册渲染，会话级）——11.10 ❌→🔧；前端 107 测试全绿（见第 34 节）。至此"剩余短板 8 项"全部处理完毕（6 关闭、1 等 SCA、1 地基口径） |
+| V3.4 | 2026-12-12 | 报表 PDF 附件挂接落地（P4-C 遗留闭环，376 后端测试全绿）：templateConfigJson.dashboardId 挂接看板 → exportPdf 为真实看板截图页（sidecar 失败回退文字 PDF）；generateAttachment PDF→xlsx 双级降级（纯 SQL/表模式为 xlsx 数据附件，P3-B 遗留一并关闭）；MailService multipart 附件 + NotificationService 附件派发（EMAIL 随件；IM/站内正文提示）；SchedulerTick 定时分发接线 + GET /reports/{id}/attachment；详见第 35 节 |
 
 ---
 
@@ -1326,4 +1327,46 @@ SBAI 的等价物是 `t_olap_cube` 与 `dataset_config_json`，但图表并不�
 | 报表 PDF/截图附件挂接 | 🔧 sidecar 链路就绪，下一批接 ReportService |
 
 > 至此，2026-12-12 实测基线提出的"剩余短板 8 项"全部处理完毕（6 项关闭、1 项等外部审批、1 项为地基口径）。短板清单收敛为体验/生态深度项（全屏/4K/轮播、看板虚拟化、deck.gl、Helm、社区规模等）。
+
+---
+
+## 35. 报表 PDF 附件挂接（2026-12-12 已落地：P4-C 遗留"报表截图附件"闭环）
+
+> 打通"链路就绪"的最后一环：sidecar `/pdf` + `ScreenshotClient` 真正接入报表生成与定时分发。
+
+### 35.1 挂接模型与降级链
+
+| 项 | 实现 | 位置 |
+|----|------|------|
+| 挂接配置 | `templateConfigJson.dashboardId`（可选，与 sql/table 模式正交）；前端"数据源配置"弹窗新增看板下拉（清空即取消挂接） | `ReportService.attachedDashboardId`、`views/reports/List.vue` |
+| 截图 PDF | `dashboardPdf`：看板存在校验 → JwtProvider 铸造服务 token（仅传内网 sidecar）→ `screenshotClient.pdf(dashboardViewUrl)` | `ReportService` |
+| **导出** | `exportPdf`：挂接看板且 sidecar 可用 → PDF = 真实看板截图页；**sidecar 失败自动回退文字 PDF**（导出永不被截图故障阻塞） | `ReportService.exportPdf` |
+| **附件生成** | `generateAttachment`：挂接看板 → 截图 PDF；sidecar 失败 → **降级 xlsx 数据附件**；未挂接但配置 sql/table → xlsx 数据附件（P3-B 遗留"先做数据附件"）；演示类型 → null（不带附件，与旧行为一致） | `ReportService.generateAttachment` |
+| 端点 | `GET /reports/{id}/attachment`：附件预生成/下载（人工验证 sidecar 链路；无可附件内容时 204） | `ReportController` |
+
+### 35.2 分发通道（诚实口径）
+
+| 渠道 | 行为 |
+|------|------|
+| EMAIL | **附件随邮件发送**（`MailService.sendWithAttachment`，multipart）；文件名 `报表名-dashboard.pdf` / `报表名.xlsx` |
+| IM（钉钉/企微/飞书） | webhook 无任意文件通道，正文提示"附件已生成，请到报表中心下载"（与 Superset 的 Slack 口径一致） |
+| 站内信 | 同 IM：正文提示 |
+| 调度接线 | `SchedulerTick.tickReports`：生成附件 → 订阅通知带附件 → 通知正文含附件名；单订阅失败不影响他人（既有口径） |
+
+### 35.3 测试结果
+
+```text
+后端全量回归：mvn -Djava.version=17 test
+      Tests run: 376, Failures: 0, Errors: 0, Skipped: 0（BUILD SUCCESS）
+      新增 6 用例：MailServiceTest 2（multipart 附件部件与字节透传/未配置跳过）
+                    ReportAttachmentTest 4（dashboardPdf 渲染与 fail-closed/
+                    附件优先级 PDF→xlsx 降级/SQL 模式数据附件/演示类型 null）
+前端：npm.cmd run test → 14 files / 107 tests passed；npm.cmd run build 成功（List.vue 弹窗编译通过）
+```
+
+### 35.4 遗留（诚实口径）
+
+- sidecar 未部署时：PDF 导出回退文字版、附件降级 xlsx、`/attachment` 端点提示明确——功能整体可用但不产生截图；
+- IM 渠道文件直传依赖各平台文件上传 API（钉钉机器人不支持），维持"正文提示 + 报表中心下载"口径；
+- 定时分发无"运行历史列表"（仅 lastRunAt），Superset 的执行日志/重试仍为深度差距项。
 

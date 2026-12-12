@@ -12,6 +12,9 @@ import ai.businessintelligence.datasource.service.DataSourceService;
 import ai.businessintelligence.datasource.support.SqlGuard;
 import ai.businessintelligence.report.dao.ReportDao;
 import ai.businessintelligence.report.entity.ReportDefinition;
+import ai.businessintelligence.screenshot.ScreenshotClient;
+import ai.businessintelligence.visual.dao.DashboardDao;
+import ai.businessintelligence.visual.entity.Dashboard;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.ByteArrayOutputStream;
@@ -45,6 +48,13 @@ public class ReportService {
 
     @Autowired private ReportDao reportDao;
     @Autowired private DataSourceService dataSourceService;
+    // 可选依赖：单测手动构造时可为 null（看板截图挂接/邮件附件等功能整体降级）
+    @Autowired(required = false)
+    private ScreenshotClient screenshotClient;
+    @Autowired(required = false)
+    private DashboardDao dashboardDao;
+    @Autowired(required = false)
+    private ai.businessintelligence.config.JwtProvider jwtProvider;
     // 单元测试手动构造时可为 null：模板渲染退化为匿名上下文
     @Autowired(required = false)
     private UserDao userDao;
@@ -174,10 +184,87 @@ public class ReportService {
         return switch (fmt) {
             case "word", "docx", "doc" -> exportWord(generated);
             case "ppt", "pptx" -> exportPpt(generated);
-            case "pdf" -> exportPdf(generated);
+            case "pdf" -> exportPdf(id, generated);
             case "xlsx", "excel" -> exportExcel(generated);
             default -> ("Report content: " + generated.get("name")).getBytes();
         };
+    }
+
+    // ---------- 看板截图挂接（templateConfigJson.dashboardId） ----------
+
+    /** 读取报表挂接的看板 ID（templateConfigJson.dashboardId；非法/未配置返回 null）。 */
+    public Long attachedDashboardId(Long reportId) {
+        ReportDefinition r = get(reportId);
+        Object parsed = parseJson(r.getTemplateConfigJson());
+        if (parsed instanceof Map<?, ?> config && config.get("dashboardId") != null) {
+            try {
+                return Long.parseLong(String.valueOf(config.get("dashboardId")));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 看板截图 PDF：以服务身份（JwtProvider 铸造，仅传内网 sidecar）渲染挂接的看板视图页。
+     * 校验：报表存在 + 看板存在；sidecar 未启用/失败抛 IllegalStateException（调用方降级）。
+     */
+    public byte[] dashboardPdf(Long reportId) {
+        Long dashboardId = attachedDashboardId(reportId);
+        if (dashboardId == null) {
+            throw new IllegalArgumentException("报表未挂接看板（templateConfigJson.dashboardId）");
+        }
+        if (screenshotClient == null || !screenshotClient.isAvailable()) {
+            throw new IllegalStateException("截图服务未启用（SBAI_SHOT_ENABLED/SBAI_SHOT_SECRET）");
+        }
+        if (dashboardDao != null && dashboardDao.findById(dashboardId) == null) {
+            throw new IllegalArgumentException("挂接的看板不存在：" + dashboardId);
+        }
+        String token = jwtProvider != null
+            ? jwtProvider.generateToken(0L, "sbai-shot-service", List.of("ROLE_ADMIN"))
+            : null;
+        return screenshotClient.pdf(screenshotClient.dashboardViewUrl(dashboardId), token, 1500);
+    }
+
+    /**
+     * 定时通知附件生成（P3-B 遗留"数据附件" + P4-C"截图附件"的合流点）：
+     * <ul>
+     *   <li>挂接看板且截图服务可用 → 看板截图 PDF；sidecar 失败 → 降级 xlsx 数据附件（不阻塞调度）；</li>
+     *   <li>未挂接看板但配置了 sql/table 数据源 → xlsx 数据附件；</li>
+     *   <li>两者皆无（旧演示类型）→ null（不带附件，与旧行为一致）。</li>
+     * </ul>
+     * @return {filename, bytes} 或 null
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> generateAttachment(Long reportId) {
+        ReportDefinition r = get(reportId);
+        try {
+            Long dashboardId = attachedDashboardId(reportId);
+            if (dashboardId != null) {
+                try {
+                    byte[] pdf = dashboardPdf(reportId);
+                    return Map.of("filename", sanitizeFilename(r.getName()) + "-dashboard.pdf", "bytes", pdf);
+                } catch (Exception e) {
+                    // 截图失败降级为数据附件，绝不阻塞调度/通知
+                }
+            }
+            if (r.getDataSourceId() != null) {
+                Map<String, Object> generated = generateReport(reportId);
+                if (generated.containsKey("error")) {
+                    return null;
+                }
+                return Map.of("filename", sanitizeFilename(r.getName()) + ".xlsx", "bytes", exportExcel(generated));
+            }
+        } catch (Exception e) {
+            return null;
+        }
+        return null;
+    }
+
+    private String sanitizeFilename(String name) {
+        String safe = (name == null ? "report" : name).replaceAll("[\\\\/:*?\"<>|\\s]+", "_");
+        return safe.length() > 60 ? safe.substring(0, 60) : safe;
     }
 
     @SuppressWarnings("unchecked")
@@ -429,7 +516,22 @@ public class ReportService {
         }
     }
 
-    private byte[] exportPdf(Map<String, Object> data) {
+    private byte[] exportPdf(Long id, Map<String, Object> data) {
+        // 挂接看板且截图服务可用 → PDF 首页为真实看板截图（sidecar 渲染）；失败回退文字 PDF，导出永不被截图故障阻塞
+        try {
+            if (attachedDashboardId(id) != null && screenshotClient != null && screenshotClient.isAvailable()) {
+                byte[] dashboard = dashboardPdf(id);
+                if (dashboard != null && dashboard.length > 0) {
+                    return dashboard;
+                }
+            }
+        } catch (Exception e) {
+            // 降级为文字版 PDF
+        }
+        return exportTextPdf(data);
+    }
+
+    private byte[] exportTextPdf(Map<String, Object> data) {
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDPage page = new PDPage(PDRectangle.A4);
             doc.addPage(page);
