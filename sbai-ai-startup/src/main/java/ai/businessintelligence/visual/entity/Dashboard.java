@@ -18,4 +18,6 @@ public class Dashboard {
     private String updatedBy;
     private LocalDateTime updatedAt;
     private Integer deleted;
+    /** 所属租户（NULL 视为默认租户 1） */
+    private Long tenantId;
 }

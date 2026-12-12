@@ -31,6 +31,20 @@ public class GlobalExceptionHandler {
         return ApiResponse.fail(401, e.getMessage());
     }
 
+    /** 资源级访问控制（如看板 ACL）拒绝 → 403 */
+    @ExceptionHandler(SecurityException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiResponse<Void> handleAccessDenied(SecurityException e) {
+        return ApiResponse.fail(403, e.getMessage());
+    }
+
+    /** 方法级 RBAC（@PreAuthorize）拒绝 → 403 */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public ApiResponse<Void> handleMethodAccessDenied(org.springframework.security.access.AccessDeniedException e) {
+        return ApiResponse.fail(403, "无权限执行该操作");
+    }
+
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ApiResponse<Void> handleUnexpected(Exception e) {

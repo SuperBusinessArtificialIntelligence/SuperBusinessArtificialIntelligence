@@ -44,6 +44,7 @@ const model = computed(() => [
             { label: t('menu.dataScreen'), icon: 'pi pi-fw pi-desktop', to: '/visualize/screen' },
             { label: t('menu.dashboardRuntime'), icon: 'pi pi-fw pi-eye', to: '/visualize/runtime' },
             { label: t('menu.explore'), icon: 'pi pi-fw pi-chart-pie', to: '/explore' },
+            { label: '虚拟数据集', icon: 'pi pi-fw pi-sitemap', to: '/datasets' },
             { label: t('menu.sqlLab'), icon: 'pi pi-fw pi-database', to: '/sql-lab' },
             { label: t('menu.metricsCenter'), icon: 'pi pi-fw pi-flag', to: '/metrics' },
             { label: t('menu.reportCenter'), icon: 'pi pi-fw pi-file', to: '/reports' },

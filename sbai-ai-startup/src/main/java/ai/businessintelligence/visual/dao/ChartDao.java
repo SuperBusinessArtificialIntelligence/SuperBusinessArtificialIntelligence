@@ -45,7 +45,7 @@ public class ChartDao {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO t_visual_chart(name,description,chart_type,data_source_id,dataset_config_json,chart_config_json,created_by) VALUES(?,?,?,?,?,?,?)",
+                "INSERT INTO t_visual_chart(name,description,chart_type,data_source_id,dataset_config_json,chart_config_json,created_by,tenant_id) VALUES(?,?,?,?,?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);
             ps.setObject(1, t.getName());
             ps.setObject(2, t.getDescription());
@@ -54,6 +54,7 @@ public class ChartDao {
             ps.setObject(5, t.getDatasetConfigJson());
             ps.setObject(6, t.getChartConfigJson());
             ps.setObject(7, t.getCreatedBy());
+            if (t.getTenantId() == null) ps.setNull(8, java.sql.Types.BIGINT); else ps.setLong(8, t.getTenantId());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();

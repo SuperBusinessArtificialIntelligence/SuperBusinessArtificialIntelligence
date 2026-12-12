@@ -1,5 +1,8 @@
 package ai.businessintelligence.config;
 
+import ai.businessintelligence.system.service.LicenseService;
+import ai.businessintelligence.system.support.LicenseEnforcementFilter;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -20,10 +23,17 @@ public class SecurityConfig {
 
     private final JwtProvider jwtProvider;
     private final TokenDenylist tokenDenylist;
+    private final LicenseService licenseService;
+    private final boolean licenseEnforce;
 
-    public SecurityConfig(JwtProvider jwtProvider, TokenDenylist tokenDenylist) {
+    public SecurityConfig(JwtProvider jwtProvider,
+                          TokenDenylist tokenDenylist,
+                          LicenseService licenseService,
+                          @Value("${sbai.license.enforce:false}") boolean licenseEnforce) {
         this.jwtProvider = jwtProvider;
         this.tokenDenylist = tokenDenylist;
+        this.licenseService = licenseService;
+        this.licenseEnforce = licenseEnforce;
     }
 
     @Bean
@@ -37,7 +47,9 @@ public class SecurityConfig {
                 .anyRequest().authenticated())
             .exceptionHandling(eh -> eh.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .cors(cors -> {})
-            .addFilterBefore(new JwtAuthFilter(jwtProvider, tokenDenylist), UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(new JwtAuthFilter(jwtProvider, tokenDenylist), UsernamePasswordAuthenticationFilter.class)
+            // License 强制拦截：默认关闭（sbai.license.enforce=false），开启后无效授权拒绝业务 API
+            .addFilterAfter(new LicenseEnforcementFilter(licenseService, licenseEnforce), JwtAuthFilter.class);
         return http.build();
     }
 

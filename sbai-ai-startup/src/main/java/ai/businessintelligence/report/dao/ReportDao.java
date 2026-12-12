@@ -41,7 +41,7 @@ public class ReportDao {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO t_report_definition(name,description,report_type,data_source_id,template_config_json,schedule_cron,schedule_enabled,created_by_user_id,export_format,status,created_by) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO t_report_definition(name,description,report_type,data_source_id,template_config_json,schedule_cron,schedule_enabled,created_by_user_id,export_format,status,created_by,tenant_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);
             ps.setObject(1, t.getName());
             ps.setObject(2, t.getDescription());
@@ -54,6 +54,7 @@ public class ReportDao {
             ps.setObject(9, t.getExportFormat());
             ps.setObject(10, t.getStatus());
             ps.setObject(11, t.getCreatedBy());
+            if (t.getTenantId() == null) ps.setNull(12, java.sql.Types.BIGINT); else ps.setLong(12, t.getTenantId());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();

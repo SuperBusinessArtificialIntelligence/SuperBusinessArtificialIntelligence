@@ -1,12 +1,16 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
-import { list as listDatasources, testConnection, deleteDs } from '@/api/datasources';
+import { list as listDatasources, testConnection, deleteDs, listAcl, addAcl, deleteAcl } from '@/api/datasources';
+import { useAuthStore } from '@/stores/auth';
+import AclDialog from '@/components/admin/AclDialog.vue';
 import { t } from '@/i18n';
 
 const router = useRouter();
 const toast = useToast();
+const auth = useAuthStore();
+const isAdmin = computed(() => auth.isAdmin);
 
 const typeOptions = ref([
     { label: t('ds.allTypes'), value: 'all' },
@@ -140,6 +144,16 @@ async function handleTestAll() {
         }
     }
 }
+
+// ==================== 数据源访问规则（ACL，仅管理员） ====================
+
+const aclVisible = ref(false);
+const aclTarget = ref(null);
+
+function openAcl(source) {
+    aclTarget.value = source.id;
+    aclVisible.value = true;
+}
 </script>
 
 <template>
@@ -214,11 +228,21 @@ async function handleTestAll() {
                     <div class="flex gap-1">
                         <Button icon="pi pi-plug" severity="success" text rounded size="small" v-tooltip.top="t('ds.test')" :loading="testingId === data.id" @click.stop="handleTest(data)" />
                         <Button icon="pi pi-pencil" severity="info" text rounded size="small" v-tooltip.top="t('ds.edit')" @click.stop="handleEdit(data)" />
+                        <Button v-if="isAdmin" icon="pi pi-lock" severity="warning" text rounded size="small" v-tooltip.top="'访问规则（ACL）'" @click.stop="openAcl(data)" />
                         <Button icon="pi pi-trash" severity="danger" text rounded size="small" v-tooltip.top="t('ds.delete')" @click.stop="handleDelete(data)" />
                     </div>
                 </template>
             </Column>
         </DataTable>
+
+        <AclDialog
+            v-model="aclVisible"
+            title="数据源访问规则（ACL）"
+            :targetId="aclTarget"
+            :loadFn="listAcl"
+            :addFn="addAcl"
+            :deleteFn="deleteAcl"
+        />
     </div>
 </template>
 

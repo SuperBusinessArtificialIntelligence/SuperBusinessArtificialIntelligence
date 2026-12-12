@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import java.io.BufferedReader;
@@ -15,6 +16,7 @@ import java.util.stream.Collectors;
 public class DemoDataSeeder {
     @Autowired private JdbcTemplate jdbcTemplate;
     @EventListener(ApplicationReadyEvent.class)
+    @Order(1)
     public void seed() {
         try { runScript("db/mysql/demo_data.sql"); runScript("db/mysql/demo_supplement.sql"); } catch (Exception e) {}
     }

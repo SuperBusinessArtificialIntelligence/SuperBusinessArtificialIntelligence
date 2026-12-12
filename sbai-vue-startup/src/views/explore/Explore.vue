@@ -3,8 +3,9 @@ import { ref, computed, watch, onMounted, nextTick } from 'vue';
 import { useToast } from 'primevue/usetoast';
 import { useConfirm } from 'primevue/useconfirm';
 import { list as listDatasources, getSchemas, getTables, getColumns } from '@/api/datasources';
+import { listDatasets } from '@/api/datasets';
 import * as chartsApi from '@/api/charts';
-import { CHART_TYPES, typeGroupLabels, PALETTE } from '@/utils/chartOptions';
+import { CHART_TYPES, typeGroupLabels, PALETTE, AGGREGATE_OPTIONS, TIME_GRAINS, effectiveMetrics, parseMetrics } from '@/utils/chartOptions';
 import { t } from '@/i18n';
 import ChartPreview from '@/components/ChartPreview.vue';
 import { useRouter } from 'vue-router';
@@ -18,10 +19,15 @@ const form = ref({
     name: '',
     chartType: 'Bar',
     dataSourceId: null,
+    datasetId: null,
     schema: null,
     tableName: null,
     dimensions: [],
     metrics: [],
+    metricAgg: 'sum',
+    having: [],
+    timeColumn: null,
+    timeGrain: null,
     filters: [],
     color: PALETTE[0]
 });
@@ -30,6 +36,7 @@ const isDirty = ref(false);
 const previewRef = ref(null);
 
 const dataSources = ref([]);
+const datasets = ref([]);
 const schemas = ref([]);
 const tables = ref([]);
 const availableColumns = ref([]);
@@ -42,6 +49,35 @@ let backfilling = false;
 const numericColumnTypes = new Set(['int', 'integer', 'bigint', 'decimal', 'float', 'double', 'number', 'numeric']);
 const numericColumns = computed(() => availableColumns.value.filter((c) => numericColumnTypes.has(c.type.toLowerCase())));
 const filterOperators = ['=', '!=', '>', '<', '>=', '<=', 'LIKE', 'IN'];
+const havingOperators = ['>=', '<=', '>', '<', '=', '!='];
+const aggregateOptions = AGGREGATE_OPTIONS;
+const timeGrainOptions = TIME_GRAINS;
+const timeColumnOptions = computed(() => {
+    const dateColumns = availableColumns.value.filter((c) => /date|time/i.test(c.type || ''));
+    return dateColumns.length ? dateColumns : availableColumns.value;
+});
+// HAVING 只能作用于聚合指标，字段选项来自有效指标表达式（如 sum(Revenue)）
+const havingFieldOptions = computed(() => effectiveMetrics(form.value).map((m) => ({ label: m, value: m })));
+
+function cleanHaving(having) {
+    return (having || [])
+        .filter((h) => h.field && h.operator && Array.isArray(h.values) && h.values.length && h.values[0] !== '' && h.values[0] !== null && h.values[0] !== undefined)
+        .map((h) => ({
+            field: h.field,
+            operator: h.operator,
+            values: h.values.map((v) => (String(v).trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : v))
+        }));
+}
+
+function backfillHaving(dataset = {}) {
+    return (dataset.having || [])
+        .map((h) => ({
+            field: h.field || null,
+            operator: h.operator || '>=',
+            values: Array.isArray(h.values) ? [...h.values] : h.value !== null && h.value !== undefined ? [h.value] : []
+        }))
+        .filter((h) => h.field);
+}
 
 const chartGroups = computed(() => {
     const groups = [];
@@ -63,8 +99,105 @@ onMounted(async () => {
     } catch (e) {
         console.error('Failed to load datasources', e);
     }
+    await loadDatasets();
     loadMyCharts();
 });
+
+// ==================== 虚拟数据集模式（对齐 Superset Virtual Dataset） ====================
+
+const datasetMode = computed(() => !!form.value.datasetId);
+const datasetOptions = computed(() =>
+    (datasets.value || [])
+        .filter((d) => !form.value.dataSourceId || d.datasourceId === form.value.dataSourceId)
+        .map((d) => ({ label: d.name, value: d.id }))
+);
+
+async function loadDatasets() {
+    try {
+        const res = await listDatasets();
+        datasets.value = res.data || [];
+    } catch (e) {
+        console.error('Failed to load datasets', e);
+        datasets.value = [];
+    }
+}
+
+function datasetColumnOptions(dataset) {
+    let config = {};
+    try {
+        config = JSON.parse(dataset.columnsJson || '{}');
+    } catch (e) {
+        config = {};
+    }
+    const cols = [];
+    (config.columns || []).forEach((c) => cols.push({ label: c.name, value: c.name, type: c.type || 'string' }));
+    (config.computed || []).forEach((c) => cols.push({ label: `${c.name}（计算列）`, value: c.name, type: 'string' }));
+    return cols;
+}
+
+// 数据集声明列不足时（未维护 columns_json），预览一次以推导列名
+async function inferColumnsFromDataset(datasetId, dataSourceId) {
+    try {
+        const { previewChart } = await import('@/api/datasets');
+        const res = await previewChart({
+            dataSourceId,
+            datasetId,
+            datasetConfig: {},
+            dataRequest: { limit: 1 }
+        });
+        const rows = res.data?.rows || [];
+        if (rows.length) {
+            const seen = new Set();
+            Object.keys(rows[0]).forEach((name) => {
+                if (!seen.has(name)) {
+                    seen.add(name);
+                    availableColumns.value.push({ label: name, value: name, type: 'string' });
+                }
+            });
+        }
+    } catch (e) {
+        console.error('Failed to infer dataset columns', e);
+    }
+}
+
+watch(
+    () => form.value.datasetId,
+    async (newId) => {
+        if (backfilling) return;
+        markDirty();
+        if (!newId) return;
+        const dataset = datasets.value.find((d) => d.id === newId);
+        if (!dataset) return;
+        // 数据集自带数据源绑定：与图表数据源对齐；期间抑制 schema/table 联动清空
+        backfilling = true;
+        if (dataset.datasourceId && form.value.dataSourceId !== dataset.datasourceId) {
+            form.value.dataSourceId = dataset.datasourceId;
+        }
+        form.value.schema = null;
+        form.value.tableName = null;
+        form.value.dimensions = [];
+        form.value.metrics = [];
+        form.value.having = [];
+        form.value.timeColumn = null;
+        form.value.timeGrain = null;
+        await nextTick();
+        backfilling = false;
+        availableColumns.value = [];
+        let cols = datasetColumnOptions(dataset);
+        if (!cols.length) {
+            await inferColumnsFromDataset(newId, dataset.datasourceId);
+            cols = availableColumns.value.slice();
+        } else {
+            availableColumns.value = cols;
+        }
+        const dateColumns = cols.filter((c) => /date|time/i.test(c.type || ''));
+        if (dateColumns.length === 1) form.value.timeColumn = dateColumns[0].value;
+    }
+);
+
+function clearDataset() {
+    form.value.datasetId = null;
+}
 
 watch(
     () => form.value.dataSourceId,
@@ -78,6 +211,9 @@ watch(
         form.value.tableName = null;
         form.value.dimensions = [];
         form.value.metrics = [];
+        form.value.having = [];
+        form.value.timeColumn = null;
+        form.value.timeGrain = null;
         if (!newDsId) return;
         schemasLoading.value = true;
         try {
@@ -103,6 +239,7 @@ watch(
             form.value.tableName = null;
             form.value.dimensions = [];
             form.value.metrics = [];
+        form.value.having = [];
             return;
         }
         const reqId = ++loadReqId;
@@ -111,6 +248,9 @@ watch(
         form.value.tableName = null;
         form.value.dimensions = [];
         form.value.metrics = [];
+        form.value.having = [];
+        form.value.timeColumn = null;
+        form.value.timeGrain = null;
         tablesLoading.value = true;
         try {
             const res = await getTables(form.value.dataSourceId, newSchema);
@@ -136,12 +276,16 @@ watch(
             availableColumns.value = [];
             form.value.dimensions = [];
             form.value.metrics = [];
+        form.value.having = [];
             return;
         }
         const reqId = ++loadReqId;
         availableColumns.value = [];
         form.value.dimensions = [];
         form.value.metrics = [];
+        form.value.having = [];
+        form.value.timeColumn = null;
+        form.value.timeGrain = null;
         columnLoading.value = true;
         try {
             const res = await getColumns(form.value.dataSourceId, form.value.schema, newTable);
@@ -168,7 +312,7 @@ function markDirty() {
 }
 
 watch(
-    () => [form.value.name, form.value.chartType, form.value.dimensions, form.value.metrics, form.value.filters],
+    () => [form.value.name, form.value.chartType, form.value.dimensions, form.value.metrics, form.value.metricAgg, form.value.having, form.value.timeColumn, form.value.timeGrain, form.value.filters],
     () => {
         if (backfilling) return;
         markDirty();
@@ -193,16 +337,35 @@ function onTabChange(e) {
 }
 
 async function saveChart(publish = false) {
-    if (!form.value.dataSourceId || !form.value.tableName) {
+    if (!form.value.dataSourceId || (!form.value.tableName && !form.value.datasetId)) {
         toast.add({ severity: 'warn', summary: t('explore.save'), detail: t('explore.runFirst'), life: 2500 });
+        return;
+    }
+    if (form.value.timeGrain && !form.value.timeColumn) {
+        toast.add({ severity: 'warn', summary: t('explore.save'), detail: t('explore.timeColumnRequired'), life: 2500 });
         return;
     }
     const payload = {
         name: form.value.name || form.value.chartType,
         chartType: form.value.chartType,
         dataSourceId: form.value.dataSourceId,
-        chartConfigJson: JSON.stringify({ filters: form.value.filters, schema: form.value.schema, tableName: form.value.tableName }),
-        datasetConfigJson: JSON.stringify({ dimensions: form.value.dimensions, metrics: form.value.metrics })
+        chartConfigJson: JSON.stringify({
+            filters: form.value.filters,
+            schema: form.value.schema,
+            tableName: form.value.tableName,
+            datasetId: form.value.datasetId || null,
+            timeColumn: form.value.timeColumn || null,
+            timeGrain: form.value.timeGrain || null
+        }),
+        datasetConfigJson: JSON.stringify({
+            dimensions: form.value.dimensions,
+            metrics: effectiveMetrics(form.value),
+            having: cleanHaving(form.value.having),
+            datasetId: form.value.datasetId || null,
+            tableName: form.value.tableName || null,
+            timeColumn: form.value.timeColumn || null,
+            timeGrain: form.value.timeGrain || null
+        })
     };
     try {
         let id = chartId.value;
@@ -270,6 +433,13 @@ async function loadMyCharts() {
                 } catch (e) {
                     return {};
                 }
+            })(),
+            datasetConfig: (() => {
+                try {
+                    return JSON.parse(c.datasetConfigJson || '{}');
+                } catch (e) {
+                    return {};
+                }
             })()
         }));
     } catch (e) {
@@ -287,15 +457,36 @@ const filteredCharts = computed(() => {
 
 function editChart(chart) {
     backfilling = true;
+    const dataset = chart.datasetConfig || {};
+    const savedMetrics = Array.isArray(dataset.metrics) && dataset.metrics.length ? dataset.metrics : chart.metrics || [];
+    const parsedMetrics = parseMetrics(savedMetrics);
     form.value.name = chart.name || '';
     form.value.chartType = chart.chartType || 'Bar';
     form.value.dataSourceId = chart.dataSourceId || null;
+    form.value.datasetId = dataset.datasetId || chart.chartConfig.datasetId || null;
     form.value.schema = chart.chartConfig.schema || null;
     form.value.tableName = chart.chartConfig.tableName || null;
     form.value.dimensions = [...(chart.dimensions || [])];
-    form.value.metrics = [...(chart.metrics || [])];
+    form.value.metrics = parsedMetrics.aggregate ? parsedMetrics.columns : [...savedMetrics];
+    form.value.metricAgg = parsedMetrics.aggregate || null;
+    form.value.having = backfillHaving(dataset);
+    form.value.timeColumn = dataset.timeColumn || chart.chartConfig.timeColumn || null;
+    form.value.timeGrain = dataset.timeGrain || chart.chartConfig.timeGrain || null;
     form.value.filters = [...(chart.chartConfig.filters || [])];
     form.value.color = PALETTE[0];
+    // 数据集模式：列选项来自数据集声明列（columnsJson），无声明则预览推导
+    if (form.value.datasetId) {
+        const datasetRecord = datasets.value.find((d) => d.id === form.value.datasetId);
+        if (datasetRecord) {
+            const cols = datasetColumnOptions(datasetRecord);
+            if (cols.length) {
+                availableColumns.value = cols;
+            } else {
+                availableColumns.value = [];
+                inferColumnsFromDataset(form.value.datasetId, chart.dataSourceId);
+            }
+        }
+    }
     chartId.value = chart.id;
     isDirty.value = false;
     activeTab.value = 0;
@@ -350,15 +541,32 @@ function confirmDelete(chart) {
                         <div class="flex flex-col gap-3">
                             <div class="field">
                                 <label>{{ t('explore.dataSource') }}</label>
-                                <Dropdown v-model="form.dataSourceId" :options="dataSources" optionLabel="name" optionValue="id" :placeholder="t('explore.selectDataSource')" class="w-full" />
+                                <Dropdown v-model="form.dataSourceId" :options="dataSources" optionLabel="name" optionValue="id" :placeholder="t('explore.selectDataSource')" class="w-full" @change="clearDataset" />
                             </div>
                             <div class="field">
+                                <label>虚拟数据集 <span class="text-xs text-surface-400">（可选：以 SQL 数据集聚合建图）</span></label>
+                                <Dropdown
+                                    v-model="form.datasetId"
+                                    :options="datasetOptions"
+                                    optionLabel="label"
+                                    optionValue="value"
+                                    placeholder="选择数据集（留空用物理表）"
+                                    class="w-full"
+                                    :showClear="true"
+                                    @clear="clearDataset"
+                                />
+                                <div class="text-xs text-surface-400 mt-1">数据集可在左侧导航"虚拟数据集"页维护（SQL/计算列）。</div>
+                            </div>
+                            <div v-if="!datasetMode" class="field">
                                 <label>{{ t('explore.schema') }}</label>
                                 <Dropdown v-model="form.schema" :options="schemas" optionLabel="label" optionValue="value" :placeholder="t('explore.selectSchema')" :loading="schemasLoading" class="w-full" />
                             </div>
-                            <div class="field">
+                            <div v-if="!datasetMode" class="field">
                                 <label>{{ t('explore.table') }}</label>
                                 <Dropdown v-model="form.tableName" :options="tables" optionLabel="label" optionValue="value" :placeholder="t('explore.selectTable')" :loading="tablesLoading" class="w-full" />
+                            </div>
+                            <div v-if="datasetMode" class="text-xs text-green-600 dark:text-green-400">
+                                <i class="pi pi-check-circle mr-1"></i>数据集模式：取数走 SQL 子查询，聚合/时间粒度/筛选同样生效。
                             </div>
                             <div class="field">
                                 <label>{{ t('explore.dimensions') }}</label>
@@ -367,6 +575,36 @@ function confirmDelete(chart) {
                             <div class="field">
                                 <label>{{ t('explore.metrics') }}</label>
                                 <MultiSelect v-model="form.metrics" :options="numericColumns" optionLabel="label" optionValue="value" :placeholder="t('explore.metrics')" class="w-full" />
+                            </div>
+                            <div class="field">
+                                <label>{{ t('explore.metricAggregate') }}</label>
+                                <Dropdown v-model="form.metricAgg" :options="aggregateOptions" optionLabel="label" optionValue="value" class="w-full" />
+                            </div>
+                            <div class="field">
+                                <label>{{ t('explore.having') }}</label>
+                                <div v-for="(h, i) in form.having" :key="i" class="flex items-center gap-2">
+                                    <Dropdown v-model="h.field" :options="havingFieldOptions" optionLabel="label" optionValue="value" :placeholder="t('explore.metrics')" class="w-full" />
+                                    <Dropdown v-model="h.operator" :options="havingOperators" class="w-24" />
+                                    <InputText v-model="h.values[0]" :placeholder="t('explore.filterValue')" class="w-full" />
+                                    <Button icon="pi pi-times" text rounded severity="danger" @click="form.having.splice(i, 1)" />
+                                </div>
+                                <Button
+                                    :label="t('explore.addHaving')"
+                                    icon="pi pi-plus"
+                                    text
+                                    size="small"
+                                    :disabled="!havingFieldOptions.length"
+                                    @click="form.having.push({ field: null, operator: '>=', values: [''] })"
+                                />
+                                <div v-if="!havingFieldOptions.length" class="text-xs text-surface-400">{{ t('explore.havingNeedMetric') }}</div>
+                            </div>
+                            <div class="field">
+                                <label>{{ t('explore.timeColumn') }}</label>
+                                <Dropdown v-model="form.timeColumn" :options="timeColumnOptions" optionLabel="label" optionValue="value" :showClear="true" :placeholder="t('explore.timeColumn')" class="w-full" />
+                            </div>
+                            <div class="field">
+                                <label>{{ t('explore.timeGrain') }}</label>
+                                <Dropdown v-model="form.timeGrain" :options="timeGrainOptions" optionLabel="label" optionValue="value" :placeholder="t('explore.timeGrain')" class="w-full" />
                             </div>
                             <Divider />
                             <div class="font-medium">{{ t('explore.filters') }}</div>

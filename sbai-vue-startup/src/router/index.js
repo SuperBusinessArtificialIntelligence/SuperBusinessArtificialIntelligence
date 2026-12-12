@@ -127,6 +127,12 @@ const routes = [
                 meta: { breadcrumb: ['Explore'] }
             },
             {
+                path: '/datasets',
+                name: 'datasets',
+                component: () => import('@/views/datasets/Index.vue'),
+                meta: { breadcrumb: ['Datasets'] }
+            },
+            {
                 path: '/sql-lab',
                 name: 'sql-lab',
                 component: () => import('@/views/olap/SqlLab.vue'),

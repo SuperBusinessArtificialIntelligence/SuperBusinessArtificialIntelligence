@@ -4,10 +4,12 @@ import ai.businessintelligence.ai.entity.AiModel;
 import ai.businessintelligence.ai.service.AiModelService;
 import ai.businessintelligence.common.ApiResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/v1/ai/models")
+@PreAuthorize("hasRole('ADMIN')")
 public class AiModelController {
     @Autowired private AiModelService aiModelService;
     @GetMapping

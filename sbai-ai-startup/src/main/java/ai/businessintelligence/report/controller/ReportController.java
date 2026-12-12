@@ -93,9 +93,10 @@ public class ReportController {
             case "word", "docx", "doc" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
             case "ppt", "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation";
             case "pdf" -> "application/pdf";
+            case "xlsx", "excel" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             default -> "application/octet-stream";
         };
-        String filename = "report." + (fmt.equals("doc") ? "docx" : fmt.equals("ppt") ? "pptx" : fmt);
+        String filename = "report." + (fmt.equals("doc") ? "docx" : fmt.equals("ppt") ? "pptx" : fmt.equals("excel") ? "xlsx" : fmt);
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
             .contentType(MediaType.parseMediaType(contentType))

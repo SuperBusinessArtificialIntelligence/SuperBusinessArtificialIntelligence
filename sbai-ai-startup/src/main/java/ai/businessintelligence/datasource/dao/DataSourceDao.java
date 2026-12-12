@@ -30,13 +30,14 @@ public class DataSourceDao {
             new org.springframework.jdbc.support.GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             java.sql.PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO t_connector_datasource(name,type_code,conn_config_json,description,created_by) VALUES(?,?,?,?,?)",
+                "INSERT INTO t_connector_datasource(name,type_code,conn_config_json,description,created_by,tenant_id) VALUES(?,?,?,?,?,?)",
                 java.sql.Statement.RETURN_GENERATED_KEYS);
             ps.setString(1, t.getName());
             ps.setString(2, t.getTypeCode());
             ps.setString(3, t.getConnConfigJson());
             ps.setString(4, t.getDescription());
             ps.setString(5, t.getCreatedBy());
+            if (t.getTenantId() == null) ps.setNull(6, java.sql.Types.BIGINT); else ps.setLong(6, t.getTenantId());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();

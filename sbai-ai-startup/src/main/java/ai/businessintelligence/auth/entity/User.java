@@ -16,9 +16,13 @@ public class User {
     private String phone;
     private String avatar;
     private Integer status;
+    /** 所属租户（NULL 视为默认租户 1） */
+    private Long tenantId;
     private Integer mfaEnabled;
     private LocalDateTime pwdExpireAt;
     private Integer loginFailCount;
+    /** 锁定截止时间（登录防爆破，超过阈值后禁止登录直至到期） */
+    private LocalDateTime lockedUntil;
     private LocalDateTime lastLoginAt;
     private String createdBy;
     private LocalDateTime createdAt;

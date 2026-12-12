@@ -38,7 +38,7 @@ class DashboardServiceTest {
             + "id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), description VARCHAR(512), "
             + "layout_json CLOB, auto_refresh_seconds INT, share_status INT, tags VARCHAR(255), "
             + "thumbnail_url VARCHAR(255), created_by VARCHAR(64), created_at TIMESTAMP, "
-            + "updated_by VARCHAR(64), updated_at TIMESTAMP, deleted INT DEFAULT 0)");
+            + "updated_by VARCHAR(64), updated_at TIMESTAMP, deleted INT DEFAULT 0, tenant_id BIGINT)");
         jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS t_visual_chart ("
             + "id BIGINT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(255), description VARCHAR(512), "
             + "chart_type VARCHAR(32), data_source_id BIGINT, dataset_config_json CLOB, "
@@ -133,6 +133,21 @@ class DashboardServiceTest {
 
         assertThat(dashboardChartDao.findChartIdsByDashboard(id)).containsExactly(2L, 4L);
         assertThat(chartIds(dashboardService.get(id))).containsExactly(2L);
+    }
+
+    @Test
+    @DisplayName("保存并读取自动刷新间隔")
+    void persistsAutoRefreshSeconds() {
+        Dashboard dashboard = new Dashboard();
+        dashboard.setName("自动刷新看板");
+        dashboard.setAutoRefreshSeconds(30);
+
+        Long id = dashboardService.create(dashboard).getId();
+
+        assertThat(dashboardDao.findById(id).getAutoRefreshSeconds()).isEqualTo(30);
+        Dashboard patch = new Dashboard();
+        patch.setAutoRefreshSeconds(0);
+        assertThat(dashboardService.update(id, patch).getAutoRefreshSeconds()).isZero();
     }
 
     @Test

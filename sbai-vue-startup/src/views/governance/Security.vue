@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { useToast } from 'primevue/usetoast';
 import { getConfigs, updateConfig } from '@/api/system';
-import { listMaskingRules, createMaskingRule, updateMaskingRule, deleteMaskingRule, listColumnPermissions, createColumnPermission, updateColumnPermission, deleteColumnPermission } from '@/api/governance';
+import { listMaskingRules, createMaskingRule, updateMaskingRule, deleteMaskingRule, listColumnPermissions, createColumnPermission, updateColumnPermission, deleteColumnPermission, listRowLevelRules, createRowLevelRule, updateRowLevelRule, deleteRowLevelRule } from '@/api/governance';
 import { t } from '@/i18n';
 
 const toast = useToast();
@@ -20,6 +20,11 @@ const columnPermissions = ref([]);
 const showColumnDialog = ref(false);
 const editingColumnPerm = ref({});
 const isColumnNew = ref(false);
+
+const rowLevelRules = ref([]);
+const showRowLevelDialog = ref(false);
+const editingRowLevelRule = ref({});
+const isRowLevelNew = ref(false);
 
 const levelSeverity = {
     Public: 'info',
@@ -56,6 +61,11 @@ onMounted(async () => {
         await loadColumnPermissions();
     } catch (e) {
         console.error('Failed to load column permissions:', e);
+    }
+    try {
+        await loadRowLevelRules();
+    } catch (e) {
+        console.error('Failed to load row level rules:', e);
     } finally {
         loading.value = false;
     }
@@ -126,6 +136,75 @@ async function handleToggleColumnPerm(row) {
         toast.add({ severity: 'success', summary: '已更新', detail: '列级权限状态已更新', life: 3000 });
     } catch (e) {
         console.error('Failed to toggle column permission:', e);
+    }
+}
+
+async function loadRowLevelRules() {
+    const res = await listRowLevelRules();
+    rowLevelRules.value = res.data || [];
+}
+
+function openNewRowLevelRule() {
+    isRowLevelNew.value = true;
+    editingRowLevelRule.value = {
+        name: '',
+        dataSourceId: null,
+        tableName: '',
+        roleCode: 'ROLE_USER',
+        userId: null,
+        filterExpression: '',
+        enabled: 1,
+        description: ''
+    };
+    showRowLevelDialog.value = true;
+}
+
+function editRowLevelRule(row) {
+    isRowLevelNew.value = false;
+    editingRowLevelRule.value = { ...row, enabled: row.enabled ? 1 : 0 };
+    showRowLevelDialog.value = true;
+}
+
+async function saveRowLevelRule() {
+    try {
+        const payload = {
+            ...editingRowLevelRule.value,
+            enabled: editingRowLevelRule.value.enabled ? 1 : 0,
+            dataSourceId: Number(editingRowLevelRule.value.dataSourceId),
+            userId: editingRowLevelRule.value.userId ? Number(editingRowLevelRule.value.userId) : null
+        };
+        if (isRowLevelNew.value) {
+            await createRowLevelRule(payload);
+        } else {
+            await updateRowLevelRule(editingRowLevelRule.value.id, payload);
+        }
+        showRowLevelDialog.value = false;
+        await loadRowLevelRules();
+        toast.add({ severity: 'success', summary: '已保存', detail: '行级安全规则已保存，查询时按角色注入 WHERE 条件', life: 3000 });
+    } catch (e) {
+        console.error('Failed to save row level rule:', e);
+        toast.add({ severity: 'error', summary: '失败', detail: e?.response?.data?.message || '行级安全规则保存失败', life: 4000 });
+    }
+}
+
+async function handleDeleteRowLevelRule(row) {
+    try {
+        await deleteRowLevelRule(row.id);
+        await loadRowLevelRules();
+        toast.add({ severity: 'success', summary: '已删除', detail: '行级安全规则已删除', life: 3000 });
+    } catch (e) {
+        console.error('Failed to delete row level rule:', e);
+        toast.add({ severity: 'error', summary: '失败', detail: '行级安全规则删除失败', life: 3000 });
+    }
+}
+
+async function handleToggleRowLevelRule(row) {
+    try {
+        await updateRowLevelRule(row.id, { ...row, enabled: row.enabled ? 0 : 1 });
+        await loadRowLevelRules();
+        toast.add({ severity: 'success', summary: '已更新', detail: '行级安全规则状态已更新', life: 3000 });
+    } catch (e) {
+        console.error('Failed to toggle row level rule:', e);
     }
 }
 
@@ -307,6 +386,42 @@ async function handleToggleEnabled(policy) {
             </div>
             <div class="col-span-12">
                 <div class="card">
+                    <Fieldset legend="行级安全（RLS）">
+                        <div class="flex justify-end mb-3">
+                            <Button label="新建行级规则" icon="pi pi-plus" size="small" @click="openNewRowLevelRule" />
+                        </div>
+                        <DataTable :value="rowLevelRules">
+                            <Column field="name" header="规则名" headerClass="whitespace-nowrap" style="min-width: 120px" />
+                            <Column field="dataSourceId" header="数据源" headerClass="whitespace-nowrap" style="min-width: 90px" />
+                            <Column field="tableName" header="表" headerClass="whitespace-nowrap" style="min-width: 120px" />
+                            <Column field="roleCode" header="角色" headerClass="whitespace-nowrap" style="min-width: 120px">
+                                <template #body="{ data }">
+                                    <span>{{ data.roleCode || '（基础过滤器）' }}</span>
+                                </template>
+                            </Column>
+                            <Column field="userId" header="用户 ID" headerClass="whitespace-nowrap" style="min-width: 90px" />
+                            <Column field="filterExpression" header="行级条件" headerClass="whitespace-nowrap" style="min-width: 240px">
+                                <template #body="{ data }">
+                                    <code class="text-xs">{{ data.filterExpression }}</code>
+                                </template>
+                            </Column>
+                            <Column field="enabled" header="启用" headerClass="whitespace-nowrap" style="min-width: 80px">
+                                <template #body="{ data }">
+                                    <InputSwitch :modelValue="!!data.enabled" @update:modelValue="handleToggleRowLevelRule(data)" />
+                                </template>
+                            </Column>
+                            <Column header="操作" headerClass="whitespace-nowrap" style="min-width: 120px">
+                                <template #body="{ data }">
+                                    <Button icon="pi pi-pencil" severity="warn" text rounded size="small" @click="editRowLevelRule(data)" />
+                                    <Button icon="pi pi-trash" severity="danger" text rounded size="small" @click="handleDeleteRowLevelRule(data)" />
+                                </template>
+                            </Column>
+                        </DataTable>
+                    </Fieldset>
+                </div>
+            </div>
+            <div class="col-span-12">
+                <div class="card">
                     <Fieldset :legend="t('gov.legendAccess')">
                         <DataTable :value="accessPolicies">
                             <Column field="role" :header="t('gov.role')" headerClass="whitespace-nowrap" style="min-width: 140px">
@@ -402,6 +517,52 @@ async function handleToggleEnabled(policy) {
         <template #footer>
             <Button label="取消" severity="secondary" @click="showColumnDialog = false" />
             <Button label="保存" @click="saveColumnPerm" />
+        </template>
+    </Dialog>
+
+    <Dialog v-model:visible="showRowLevelDialog" :header="isRowLevelNew ? '新建行级规则' : '编辑行级规则'" modal style="width: 560px">
+        <div class="flex flex-col gap-4">
+            <div>
+                <label class="block font-medium mb-1">规则名（可选）</label>
+                <InputText v-model="editingRowLevelRule.name" class="w-full" placeholder="北区数据" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium mb-1">数据源 ID</label>
+                    <InputNumber v-model="editingRowLevelRule.dataSourceId" class="w-full" :min="1" />
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">表名（必填）</label>
+                    <InputText v-model="editingRowLevelRule.tableName" class="w-full" placeholder="sales" />
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium mb-1">角色编码（可选）</label>
+                    <InputText v-model="editingRowLevelRule.roleCode" class="w-full" placeholder="ROLE_ANALYST" />
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">用户 ID（可选）</label>
+                    <InputNumber v-model="editingRowLevelRule.userId" class="w-full" :min="1" />
+                </div>
+            </div>
+            <div>
+                <label class="block font-medium mb-1">行级条件（必填，多个条件用 AND 连接）</label>
+                <InputText v-model="editingRowLevelRule.filterExpression" class="w-full" placeholder="region = 'North' AND revenue >= 100" />
+                <div class="text-xs text-surface-400 mt-1">保存时按 SQL 白名单校验；支持 =/!=/&gt;/&lt;/&gt;=/&lt;=/LIKE/IN/IS NULL；不支持子查询。</div>
+            </div>
+            <div>
+                <label class="block font-medium mb-1">说明</label>
+                <InputText v-model="editingRowLevelRule.description" class="w-full" />
+            </div>
+            <div class="flex items-center gap-2">
+                <label>启用</label>
+                <InputSwitch v-model="editingRowLevelRule.enabled" :true-value="1" :false-value="0" />
+            </div>
+        </div>
+        <template #footer>
+            <Button label="取消" severity="secondary" @click="showRowLevelDialog = false" />
+            <Button label="保存" @click="saveRowLevelRule" />
         </template>
     </Dialog>
 </template>

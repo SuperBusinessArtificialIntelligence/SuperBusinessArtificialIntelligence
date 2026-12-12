@@ -43,3 +43,17 @@ export function executeQuery(id, sql) {
 export function getTypes() {
     return request.get('/datasources/types');
 }
+
+// ==================== 数据源访问规则（ACL，仅管理员） ====================
+
+export function listAcl(id) {
+    return request.get(`/datasources/${id}/acl`);
+}
+
+export function addAcl(id, rule) {
+    return request.post(`/datasources/${id}/acl`, rule);
+}
+
+export function deleteAcl(id, aclId) {
+    return request.delete(`/datasources/${id}/acl/${aclId}`);
+}

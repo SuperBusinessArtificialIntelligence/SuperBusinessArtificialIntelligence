@@ -33,7 +33,7 @@ class ReportServiceTest {
             + "last_run_at TIMESTAMP, created_by_user_id BIGINT, "
             + "export_format VARCHAR(32) DEFAULT 'pdf', "
             + "status INT DEFAULT 0, created_by VARCHAR(64), created_at TIMESTAMP, "
-            + "updated_by VARCHAR(64), updated_at TIMESTAMP, deleted INT DEFAULT 0)");
+            + "updated_by VARCHAR(64), updated_at TIMESTAMP, deleted INT DEFAULT 0, tenant_id BIGINT)");
 
         jdbcTemplate.update("DELETE FROM t_report_definition");
 

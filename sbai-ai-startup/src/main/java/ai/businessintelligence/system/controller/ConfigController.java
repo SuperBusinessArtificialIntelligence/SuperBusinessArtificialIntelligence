@@ -7,9 +7,11 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/v1/system/configs")
+@PreAuthorize("hasRole('ADMIN')")
 public class ConfigController {
     @Autowired private SystemConfigService systemConfigService;
 

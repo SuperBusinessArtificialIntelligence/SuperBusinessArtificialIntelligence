@@ -24,6 +24,10 @@ export function getData(id, body) {
     return request.post(`/charts/${id}/data`, body);
 }
 
+export function getFilterValues(body) {
+    return request.post('/charts/filter-values', body);
+}
+
 export function getTypes() {
     return request.get('/charts/types');
 }

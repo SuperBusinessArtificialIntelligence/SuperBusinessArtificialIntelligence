@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import ai.businessintelligence.system.dao.LicenseDao;
 import ai.businessintelligence.system.entity.License;
+import ai.businessintelligence.system.service.LicenseKeyCodec;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,5 +63,62 @@ class LicenseServiceTest {
         valid.setExpiry(LocalDate.now().plusDays(30));
 
         assertThat(licenseService.validate(valid).getActive()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("带签名密钥：签名校验通过保持激活，且标记 signatureVerified")
+    void validateSignedLicense() {
+        org.springframework.test.util.ReflectionTestUtils.setField(licenseService, "licenseSecret", "license-unit-secret");
+        License license = new License();
+        license.setActive(1);
+        license.setExpiry(LocalDate.now().plusDays(30));
+        license.setLicenseKey(LicenseKeyCodec.sign("enterprise", "Acme", LocalDate.now().plusDays(30), "license-unit-secret"));
+
+        License checked = licenseService.validate(license);
+
+        assertThat(checked.getActive()).isEqualTo(1);
+        assertThat(checked.getSignatureVerified()).isTrue();
+    }
+
+    @Test
+    @DisplayName("带签名密钥：密钥不匹配/被篡改 → 失效（防自签发）")
+    void validateRejectsBadSignature() {
+        org.springframework.test.util.ReflectionTestUtils.setField(licenseService, "licenseSecret", "license-unit-secret");
+        License license = new License();
+        license.setActive(1);
+        license.setExpiry(LocalDate.now().plusDays(30));
+        license.setLicenseKey(LicenseKeyCodec.sign("enterprise", "Acme", LocalDate.now().plusDays(30), "another-secret"));
+
+        License checked = licenseService.validate(license);
+
+        assertThat(checked.getActive()).isEqualTo(0);
+        assertThat(checked.getSignatureVerified()).isFalse();
+        assertThat(checked.getMessage()).contains("签名");
+    }
+
+    @Test
+    @DisplayName("导入授权密钥：签名有效则覆盖授权记录并回读激活状态")
+    void importLicenseKeyStoresVerifiedLicense() {
+        org.springframework.test.util.ReflectionTestUtils.setField(licenseService, "licenseSecret", "license-unit-secret");
+        String key = LicenseKeyCodec.sign("enterprise", "Acme Corp", LocalDate.of(2027, 12, 31), "license-unit-secret");
+
+        License imported = licenseService.importLicenseKey(key);
+
+        assertThat(imported.getActive()).isEqualTo(1);
+        assertThat(imported.getSignatureVerified()).isTrue();
+        org.mockito.Mockito.verify(licenseDao).deleteAll();
+        org.mockito.Mockito.verify(licenseDao).insert(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    @DisplayName("导入授权密钥：签名无效 → 400（IllegalArgumentException）且不落库")
+    void importLicenseKeyRejectsBadKey() {
+        org.springframework.test.util.ReflectionTestUtils.setField(licenseService, "licenseSecret", "license-unit-secret");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> licenseService.importLicenseKey("v1.zm9v.zm9v"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("签名");
+        org.mockito.Mockito.verify(licenseDao, org.mockito.Mockito.never()).insert(org.mockito.ArgumentMatchers.any());
     }
 }

@@ -114,14 +114,39 @@ public class SsoService {
             return bind;
         }
         User upserted = provisionLocalUser(username, username + "@ldap.local");
-        List<ai.businessintelligence.auth.entity.Role> roles = roleDao.findByUserId(upserted.getId());
-        String token = jwtProvider.generateToken(upserted.getId(), upserted.getUsername(),
+        if (isDisabled(upserted)) {
+            return Map.of("ok", false, "message", "账号已被禁用，请联系管理员");
+        }
+        return buildSsoAuthPayload(bind, upserted, null);
+    }
+
+    /** SSO 认证载荷与本地登录同构：token/refreshToken/userId/username/displayName/roles/permissions */
+    private Map<String, Object> buildSsoAuthPayload(Map<String, Object> base, User user, String state) {
+        List<ai.businessintelligence.auth.entity.Role> roles = roleDao.findByUserId(user.getId());
+        String token = jwtProvider.generateToken(user.getId(), user.getUsername(),
             roles.stream().map(ai.businessintelligence.auth.entity.Role::getCode).toList());
-        Map<String, Object> result = new HashMap<>(bind);
+        Map<String, Object> result = new HashMap<>();
+        if (base != null) {
+            result.putAll(base);
+        }
         result.put("ok", true);
         result.put("token", token);
-        result.put("user", upserted);
+        result.put("refreshToken", token);
+        result.put("userId", user.getId());
+        result.put("username", user.getUsername());
+        result.put("displayName", user.getDisplayName() == null ? user.getUsername() : user.getDisplayName());
+        result.put("user", user);
+        result.put("roles", roles.stream().map(ai.businessintelligence.auth.entity.Role::getCode).toList());
+        result.put("permissions", roles.stream().map(ai.businessintelligence.auth.entity.Role::getCode).toList());
+        if (state != null) {
+            result.put("state", state);
+        }
         return result;
+    }
+
+    private boolean isDisabled(User user) {
+        return (user.getDeleted() != null && user.getDeleted() == 1)
+                || (user.getStatus() != null && user.getStatus() != 1);
     }
 
     /** 构造 OAuth2 授权跳转信息（前端跳转用） */
@@ -199,15 +224,10 @@ public class SsoService {
             }
         }
         User upserted = provisionLocalUser(username, email);
-        List<ai.businessintelligence.auth.entity.Role> roles = roleDao.findByUserId(upserted.getId());
-        String token = jwtProvider.generateToken(upserted.getId(), upserted.getUsername(),
-            roles.stream().map(ai.businessintelligence.auth.entity.Role::getCode).toList());
-        Map<String, Object> result = new HashMap<>();
-        result.put("ok", true);
-        result.put("token", token);
-        result.put("user", upserted);
-        result.put("state", state);
-        return result;
+        if (isDisabled(upserted)) {
+            throw new IllegalStateException("账号已被禁用，请联系管理员");
+        }
+        return buildSsoAuthPayload(null, upserted, state);
     }
 
     /** 生成/返回 SAML SP 元数据（供 IdP 导入） */
@@ -282,6 +302,8 @@ public class SsoService {
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
         try {
             userDao.insert(user);
+            // 自动开通：SSO 首次登录用户赋予默认角色（对齐注册治理），保证 token 携带角色、可进授权体系
+            userDao.assignDefaultRole(user.getId(), "ROLE_USER");
         } catch (Exception e) {
             User again = userDao.findByUsername(username);
             if (again != null) {

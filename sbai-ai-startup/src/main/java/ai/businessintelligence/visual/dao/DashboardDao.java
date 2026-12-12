@@ -37,7 +37,7 @@ public class DashboardDao {
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcTemplate.update(connection -> {
             PreparedStatement ps = connection.prepareStatement(
-                "INSERT INTO t_visual_dashboard(name,description,layout_json,auto_refresh_seconds,share_status,tags,thumbnail_url,created_by) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO t_visual_dashboard(name,description,layout_json,auto_refresh_seconds,share_status,tags,thumbnail_url,created_by,tenant_id) VALUES(?,?,?,?,?,?,?,?,?)",
                 Statement.RETURN_GENERATED_KEYS);
             ps.setObject(1, t.getName());
             ps.setObject(2, t.getDescription());
@@ -47,6 +47,7 @@ public class DashboardDao {
             ps.setObject(6, t.getTags());
             ps.setObject(7, t.getThumbnailUrl());
             ps.setObject(8, t.getCreatedBy());
+            if (t.getTenantId() == null) ps.setNull(9, java.sql.Types.BIGINT); else ps.setLong(9, t.getTenantId());
             return ps;
         }, keyHolder);
         Number key = keyHolder.getKey();

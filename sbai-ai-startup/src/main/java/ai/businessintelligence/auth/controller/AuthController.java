@@ -18,8 +18,19 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public ApiResponse<?> register(@RequestBody User user) {
-        return ApiResponse.ok(authService.register(user));
+    public ApiResponse<?> register(@RequestBody Map<String,Object> body) {
+        User user = new User();
+        user.setUsername(str(body.get("username")));
+        user.setPassword(str(body.get("password")));
+        user.setDisplayName(str(body.get("displayName")));
+        user.setEmail(str(body.get("email")));
+        user.setPhone(str(body.get("phone")));
+        user.setCreatedBy("register");
+        return ApiResponse.ok(authService.register(user, str(body.get("inviteCode"))));
+    }
+
+    private static String str(Object value) {
+        return value == null ? null : String.valueOf(value);
     }
 
     @PostMapping("/refresh")

@@ -16,7 +16,7 @@ import Dialog from 'primevue/dialog';
 import InputNumber from 'primevue/inputnumber';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
-import { list as listMetrics, getById, create as createMetric, update as updateMetric, deleteMetric } from '@/api/metrics';
+import { list as listMetrics, getById, create as createMetric, update as updateMetric, deleteMetric, listAlerts, createAlert, updateAlert, deleteAlert, evaluateAlert, getAlertLogs } from '@/api/metrics';
 import { t } from '@/i18n';
 
 const router = useRouter();
@@ -42,6 +42,17 @@ const form = ref({
     refreshInterval: 24
 });
 const aggregationTypes = ['SUM', 'AVG', 'COUNT', 'MIN', 'MAX', 'DISTINCT_COUNT'];
+
+// —— 指标阈值告警 ——
+const alertRules = ref([]);
+const alertDialogVisible = ref(false);
+const editingAlert = ref(null);
+const isAlertNew = ref(false);
+const alertLogsVisible = ref(false);
+const alertLogs = ref([]);
+const alertLogsTitle = ref('');
+const alertOperators = ['>', '>=', '<', '<=', '=', '!='];
+const alertStatusSeverity = { OK: 'success', ALERT: 'danger', ERROR: 'warn' };
 
 const filteredMetrics = computed(() => {
     if (!searchQuery.value) return metrics.value;
@@ -87,6 +98,12 @@ onMounted(async () => {
         treeNodes.value = buildTree(metrics.value);
     } catch (e) {
         console.error('Failed to load metrics:', e);
+    }
+    try {
+        const res = await listAlerts();
+        alertRules.value = res.data || [];
+    } catch (e) {
+        console.error('Failed to load alert rules:', e);
     } finally {
         loading.value = false;
     }
@@ -157,6 +174,89 @@ async function saveMetric() {
     } catch (e) {
         console.error('Failed to save metric:', e);
         toast.add({ severity: 'error', summary: t('metrics.saveFailed'), detail: e.message || t('metrics.unableToSave'), life: 3000 });
+    }
+}
+
+async function openNewAlert() {
+    isAlertNew.value = true;
+    editingAlert.value = {
+        name: '',
+        dataSourceId: null,
+        metricSql: '',
+        operator: '>',
+        threshold: null,
+        scheduleCron: '0 */5 * * *',
+        enabled: 1,
+        quietMinutes: 60,
+        recipients: '',
+        channel: 'IN_APP',
+        description: ''
+    };
+    alertDialogVisible.value = true;
+}
+
+function editAlert(rule) {
+    isAlertNew.value = false;
+    editingAlert.value = { ...rule, enabled: rule.enabled ? 1 : 0 };
+    alertDialogVisible.value = true;
+}
+
+async function saveAlert() {
+    try {
+        const payload = { ...editingAlert.value, enabled: editingAlert.value.enabled ? 1 : 0 };
+        if (isAlertNew.value) {
+            await createAlert(payload);
+        } else {
+            await updateAlert(editingAlert.value.id, payload);
+        }
+        alertDialogVisible.value = false;
+        const res = await listAlerts();
+        alertRules.value = res.data || [];
+        toast.add({ severity: 'success', summary: '已保存', detail: '告警规则已保存，调度器按 cron 自动评估', life: 3000 });
+    } catch (e) {
+        console.error('Failed to save alert rule:', e);
+        toast.add({ severity: 'error', summary: '失败', detail: e?.response?.data?.message || '告警规则保存失败', life: 4000 });
+    }
+}
+
+async function removeAlert(rule) {
+    try {
+        await deleteAlert(rule.id);
+        const res = await listAlerts();
+        alertRules.value = res.data || [];
+        toast.add({ severity: 'success', summary: '已删除', detail: '告警规则已删除', life: 3000 });
+    } catch (e) {
+        console.error('Failed to delete alert rule:', e);
+    }
+}
+
+async function runEvaluate(rule) {
+    try {
+        const res = await evaluateAlert(rule.id);
+        const status = res.data?.status;
+        const breach = res.data?.breach;
+        toast.add({
+            severity: breach ? 'warn' : 'success',
+            summary: `评估完成：${status}`,
+            detail: breach ? `当前值 ${res.data?.value} 越界（阈值 ${res.data?.threshold}）` : `当前值 ${res.data?.value}，未越界`,
+            life: 4000
+        });
+        const list = await listAlerts();
+        alertRules.value = list.data || [];
+    } catch (e) {
+        console.error('Failed to evaluate alert:', e);
+        toast.add({ severity: 'error', summary: '失败', detail: e?.response?.data?.message || '评估失败', life: 4000 });
+    }
+}
+
+async function showLogs(rule) {
+    try {
+        const res = await getAlertLogs(rule.id);
+        alertLogs.value = res.data || [];
+        alertLogsTitle.value = `告警历史：${rule.name}`;
+        alertLogsVisible.value = true;
+    } catch (e) {
+        console.error('Failed to load alert logs:', e);
     }
 }
 </script>
@@ -246,6 +346,52 @@ async function saveMetric() {
                         </div>
                     </div>
                 </Fieldset>
+
+                <Fieldset legend="指标阈值告警" toggleable class="mt-4">
+                    <div class="flex justify-end mb-3">
+                        <Button label="新建告警规则" icon="pi pi-plus" size="small" @click="openNewAlert" />
+                    </div>
+                    <DataTable :value="alertRules" paginator :rows="5">
+                        <Column field="name" header="规则名" headerClass="whitespace-nowrap" style="min-width: 140px">
+                            <template #body="{ data }">
+                                <span class="font-medium">{{ data.name }}</span>
+                            </template>
+                        </Column>
+                        <Column field="metricSql" header="指标 SQL" headerClass="whitespace-nowrap" style="min-width: 220px">
+                            <template #body="{ data }">
+                                <code class="text-xs">{{ data.metricSql }}</code>
+                            </template>
+                        </Column>
+                        <Column header="阈值条件" headerClass="whitespace-nowrap" style="min-width: 110px">
+                            <template #body="{ data }">
+                                <Tag :value="`${data.operator} ${data.threshold}`" severity="info" />
+                            </template>
+                        </Column>
+                        <Column field="scheduleCron" header="调度 cron" headerClass="whitespace-nowrap" style="min-width: 110px" />
+                        <Column field="lastStatus" header="最近状态" headerClass="whitespace-nowrap" style="min-width: 100px">
+                            <template #body="{ data }">
+                                <Tag v-if="data.lastStatus" :value="data.lastStatus" :severity="alertStatusSeverity[data.lastStatus] || 'secondary'" />
+                                <span v-else class="text-surface-400">未评估</span>
+                            </template>
+                        </Column>
+                        <Column field="lastValue" header="最近值" headerClass="whitespace-nowrap" style="min-width: 90px" />
+                        <Column field="enabled" header="启用" headerClass="whitespace-nowrap" style="min-width: 80px">
+                            <template #body="{ data }">
+                                <Tag :value="data.enabled ? '启用' : '停用'" :severity="data.enabled ? 'success' : 'secondary'" />
+                            </template>
+                        </Column>
+                        <Column header="操作" headerClass="whitespace-nowrap" style="min-width: 170px">
+                            <template #body="{ data }">
+                                <div class="flex gap-1">
+                                    <Button icon="pi pi-play" severity="info" text rounded size="small" title="立即检测" @click="runEvaluate(data)" />
+                                    <Button icon="pi pi-history" severity="secondary" text rounded size="small" title="告警历史" @click="showLogs(data)" />
+                                    <Button icon="pi pi-pencil" severity="warn" text rounded size="small" title="编辑" @click="editAlert(data)" />
+                                    <Button icon="pi pi-trash" severity="danger" text rounded size="small" title="删除" @click="removeAlert(data)" />
+                                </div>
+                            </template>
+                        </Column>
+                    </DataTable>
+                </Fieldset>
             </div>
         </div>
     </div>
@@ -289,6 +435,85 @@ async function saveMetric() {
             <Button :label="t('common.cancel')" icon="pi pi-times" severity="secondary" @click="dialogVisible = false" />
             <Button :label="t('common.save')" icon="pi pi-check" severity="primary" @click="saveMetric" />
         </template>
+    </Dialog>
+
+    <Dialog v-model:visible="alertDialogVisible" :header="isAlertNew ? '新建告警规则' : '编辑告警规则'" modal :style="{ width: '600px' }">
+        <div class="flex flex-col gap-4">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">规则名</label>
+                    <InputText v-model="editingAlert.name" class="w-full" />
+                </div>
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">数据源 ID</label>
+                    <InputNumber v-model="editingAlert.dataSourceId" class="w-full" :min="1" />
+                </div>
+            </div>
+            <div>
+                <label class="text-sm text-surface-500 block mb-1">指标 SQL（只读，返回单行单列数值）</label>
+                <Textarea v-model="editingAlert.metricSql" rows="2" class="w-full" placeholder="SELECT SUM(amount) FROM sales WHERE dt = '2026-12-11'" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">比较运算符</label>
+                    <Select v-model="editingAlert.operator" :options="alertOperators" class="w-full" />
+                </div>
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">阈值</label>
+                    <InputNumber v-model="editingAlert.threshold" class="w-full" mode="decimal" />
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">调度 cron（5 段式，留空则只手动评估）</label>
+                    <InputText v-model="editingAlert.scheduleCron" class="w-full" placeholder="0 */5 * * *" />
+                </div>
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">静默分钟数（防重复轰炸）</label>
+                    <InputNumber v-model="editingAlert.quietMinutes" class="w-full" :min="0" />
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">订阅人（用户 ID，逗号分隔）</label>
+                    <InputText v-model="editingAlert.recipients" class="w-full" placeholder="2, 3" />
+                </div>
+                <div>
+                    <label class="text-sm text-surface-500 block mb-1">通知渠道</label>
+                    <Select v-model="editingAlert.channel" :options="['IN_APP', 'EMAIL', 'IM']" class="w-full" />
+                </div>
+            </div>
+            <div>
+                <label class="text-sm text-surface-500 block mb-1">说明</label>
+                <InputText v-model="editingAlert.description" class="w-full" />
+            </div>
+            <div class="flex items-center gap-2">
+                <label>启用</label>
+                <InputSwitch v-model="editingAlert.enabled" :true-value="1" :false-value="0" />
+            </div>
+        </div>
+        <template #footer>
+            <Button label="取消" severity="secondary" @click="alertDialogVisible = false" />
+            <Button label="保存" @click="saveAlert" />
+        </template>
+    </Dialog>
+
+    <Dialog v-model:visible="alertLogsVisible" :header="alertLogsTitle" modal :style="{ width: '640px' }">
+        <div v-if="alertLogs.length" class="overflow-auto" style="max-height: 50vh">
+            <DataTable :value="alertLogs" size="small" stripedRows>
+                <Column field="createdAt" header="时间" style="min-width: 150px" />
+                <Column field="status" header="状态" style="min-width: 80px">
+                    <template #body="{ data }">
+                        <Tag :value="data.status" :severity="alertStatusSeverity[data.status] || 'secondary'" />
+                    </template>
+                </Column>
+                <Column field="metricValue" header="当前值" style="min-width: 90px" />
+                <Column field="threshold" header="阈值" style="min-width: 90px" />
+                <Column field="notified" header="已通知" style="min-width: 80px" />
+                <Column field="message" header="消息" style="min-width: 260px" />
+            </DataTable>
+        </div>
+        <div v-else class="text-surface-400 py-8 text-center">暂无评估记录</div>
     </Dialog>
 </template>
 

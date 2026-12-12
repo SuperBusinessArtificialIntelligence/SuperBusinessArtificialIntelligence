@@ -137,4 +137,26 @@ public final class SqlTokens {
         }
         return Math.min(requested, MAX_LIMIT);
     }
+
+    private static final Pattern EXPRESSION_FORBIDDEN = Pattern.compile("(?i)(;|--|/\\*|\\*/|\\bunion\\b|\\binsert\\b|\\bupdate\\b|\\bdelete\\b|\\bdrop\\b|\\bcreate\\b|\\balter\\b|\\bgrant\\b|\\bexec\\b|\\bexecute\\b)");
+    private static final Pattern EXPRESSION_ALLOWED = Pattern.compile("[A-Za-z0-9_ (),.*/+\\-'%:\"\\[\\]]+");
+
+    /**
+     * 计算列/虚拟数据集字段表达式校验（宽松白名单）：
+     * 允许标识符、函数调用、算术与比较、字符串/数字字面量；禁止分号、注释、多语句与 DML/DDL 关键字。
+     * 返回去空白归一化后的表达式。
+     */
+    public static String expression(String raw, String field) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty() || value.length() > 512) {
+            throw new IllegalArgumentException(field + "为空或超长（上限 512 字符）");
+        }
+        if (EXPRESSION_FORBIDDEN.matcher(value).find() || !EXPRESSION_ALLOWED.matcher(value).matches()) {
+            throw new IllegalArgumentException(field + "包含非法字符或关键字：" + raw);
+        }
+        if (!value.matches(".*[A-Za-z0-9_].*")) {
+            throw new IllegalArgumentException(field + "缺少有效内容：" + raw);
+        }
+        return value.replaceAll("\\s+", " ");
+    }
 }

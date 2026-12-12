@@ -24,6 +24,14 @@ public final class CubeSqlBuilder {
     private CubeSqlBuilder() {}
 
     public static String build(CubeDefinition cube, CubeQueryRequest request) {
+        return build(cube, request, null);
+    }
+
+    /**
+     * @param rowFilters 行级安全（RLS）条件，逐条以 {@code AND (条件)} 并入 WHERE；
+     *                   调用方保证已通过 SqlTokens 白名单校验。
+     */
+    public static String build(CubeDefinition cube, CubeQueryRequest request, List<String> rowFilters) {
         if (cube == null) {
             throw new IllegalArgumentException("数据集不存在");
         }
@@ -70,11 +78,17 @@ public final class CubeSqlBuilder {
             .append(table);
 
         List<String> filters = SqlTokens.clean(request.getFilters());
-        if (!filters.isEmpty()) {
-            List<String> compiled = new ArrayList<>();
-            for (String filter : filters) {
-                compiled.add(SqlTokens.filter(filter));
+        List<String> compiled = new ArrayList<>();
+        for (String filter : filters) {
+            compiled.add(SqlTokens.filter(filter));
+        }
+        // 行级安全（RLS）：条件已在规则保存时通过白名单校验，直接括号并入
+        if (rowFilters != null) {
+            for (String condition : rowFilters) {
+                compiled.add("(" + condition + ")");
             }
+        }
+        if (!compiled.isEmpty()) {
             sql.append(" WHERE ").append(String.join(" AND ", compiled));
         }
 

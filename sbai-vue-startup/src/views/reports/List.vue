@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
-import { list as listReports, deleteReport, exportReport, generate, getSchedule, updateSchedule } from '@/api/reports';
+import { list as listReports, update as updateReport, deleteReport, exportReport, generate, getSchedule, updateSchedule } from '@/api/reports';
 import { t } from '@/i18n';
 
 const router = useRouter();
@@ -50,6 +50,78 @@ async function saveSchedule() {
         await loadReports();
     } catch (e) {
         toast.add({ severity: 'error', summary: '失败', detail: e?.response?.data?.message || '调度保存失败', life: 3000 });
+    }
+}
+
+// —— 数据源配置（SQL / 表两种模式，保存时后端做只读与白名单校验）——
+const sourceDialog = ref(false);
+const sourceForm = ref({ id: null, name: '', dataSourceId: null, mode: 'table', sql: '', table: '', columns: '', where: '', orderBy: '' });
+const existingSourceConfig = ref({});
+
+function parseConfig(row) {
+    const raw = row.templateConfigJson;
+    if (!raw) return {};
+    if (typeof raw === 'object') return raw;
+    try {
+        return JSON.parse(raw);
+    } catch (e) {
+        return {};
+    }
+}
+
+function openSource(row) {
+    const config = parseConfig(row);
+    existingSourceConfig.value = config;
+    sourceForm.value = {
+        id: row.id,
+        name: row.name,
+        dataSourceId: row.dataSourceId,
+        mode: config.sql ? 'sql' : 'table',
+        sql: config.sql || '',
+        table: config.table || '',
+        columns: Array.isArray(config.columns) ? config.columns.join(', ') : '',
+        where: Array.isArray(config.where) ? config.where.join(' AND ') : '',
+        orderBy: config.orderBy || ''
+    };
+    sourceDialog.value = true;
+}
+
+function splitList(text, separator) {
+    return String(text || '')
+        .split(separator)
+        .map((item) => item.trim())
+        .filter(Boolean);
+}
+
+async function saveSource() {
+    const f = sourceForm.value;
+    const next = { ...existingSourceConfig.value };
+    if (f.mode === 'sql') {
+        next.sql = f.sql.trim();
+        delete next.table;
+        delete next.columns;
+        delete next.where;
+        delete next.orderBy;
+    } else {
+        next.table = f.table.trim();
+        const columns = splitList(f.columns, ',');
+        if (columns.length) next.columns = columns; else delete next.columns;
+        const where = splitList(f.where, /\s+AND\s+/i);
+        if (where.length) next.where = where; else delete next.where;
+        if (f.orderBy.trim()) next.orderBy = f.orderBy.trim(); else delete next.orderBy;
+        delete next.sql;
+    }
+    try {
+        await updateReport(f.id, {
+            dataSourceId: f.dataSourceId ? Number(f.dataSourceId) : null,
+            templateConfigJson: JSON.stringify(next)
+        });
+        toast.add({ severity: 'success', summary: '已保存', detail: '报表数据源已更新，保存时后端会校验只读与标识符白名单', life: 4000 });
+        sourceDialog.value = false;
+        await loadReports();
+    } catch (e) {
+        console.error('Failed to save report source:', e);
+        toast.add({ severity: 'error', summary: '失败', detail: e?.response?.data?.message || '数据源配置保存失败', life: 4000 });
     }
 }
 
@@ -190,6 +262,8 @@ async function handleGenerate(id) {
                         <Button icon="pi pi-eye" severity="info" text rounded size="small" v-tooltip.top="t('reports.view')" @click="router.push({ name: 'report-edit', params: { id: data.id } })" />
                         <Button icon="pi pi-pencil" severity="contrast" text rounded size="small" v-tooltip.top="t('common.edit')" @click="router.push({ name: 'report-edit', params: { id: data.id } })" />
                         <Button icon="pi pi-download" severity="secondary" text rounded size="small" v-tooltip.top="t('reports.download')" @click="handleDownload(data.id, 'PDF')" />
+                        <Button icon="pi pi-file-excel" severity="success" text rounded size="small" v-tooltip.top="'导出 Excel'" @click="handleDownload(data.id, 'XLSX')" />
+                        <Button icon="pi pi-database" severity="primary" text rounded size="small" v-tooltip.top="'数据源配置'" @click="openSource(data)" />
                         <Button icon="pi pi-sparkles" severity="help" text rounded size="small" v-tooltip.top="t('reports.generate')" @click="handleGenerate(data.id)" />
                         <Button icon="pi pi-calendar" severity="warn" text rounded size="small" v-tooltip.top="定时生成" @click="openSchedule(data)" />
                         <Button icon="pi pi-trash" severity="danger" text rounded size="small" v-tooltip.top="t('common.delete')" @click="handleDelete(data.id)" />
@@ -218,6 +292,52 @@ async function handleGenerate(id) {
         <template #footer>
             <Button label="取消" severity="secondary" @click="scheduleDialog = false" />
             <Button label="保存" icon="pi pi-save" @click="saveSchedule" />
+        </template>
+    </Dialog>
+
+    <Dialog v-model:visible="sourceDialog" :header="'数据源配置 - ' + sourceForm.name" modal style="width: 620px">
+        <div class="flex flex-col gap-4">
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block font-medium mb-1">数据源 ID</label>
+                    <InputNumber v-model="sourceForm.dataSourceId" class="w-full" :min="1" />
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">取数模式</label>
+                    <Select v-model="sourceForm.mode" :options="[{ label: '数据表（白名单拼接）', value: 'table' }, { label: '自定义 SQL（只读校验）', value: 'sql' }]" optionLabel="label" optionValue="value" class="w-full" />
+                </div>
+            </div>
+            <template v-if="sourceForm.mode === 'sql'">
+                <div>
+                    <label class="block font-medium mb-1">指标/明细 SQL（只读；INSERT/UPDATE/DDL 会被拒绝）</label>
+                    <Textarea v-model="sourceForm.sql" rows="3" class="w-full" placeholder="SELECT region, SUM(amount) AS total FROM sales GROUP BY region" />
+                </div>
+            </template>
+            <template v-else>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-medium mb-1">源表（必填）</label>
+                        <InputText v-model="sourceForm.table" class="w-full" placeholder="sales" />
+                    </div>
+                    <div>
+                        <label class="block font-medium mb-1">排序列（可选，空格接 asc/desc）</label>
+                        <InputText v-model="sourceForm.orderBy" class="w-full" placeholder="id desc" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">输出列（可选，逗号分隔，默认 *）</label>
+                    <InputText v-model="sourceForm.columns" class="w-full" placeholder="Region, Revenue" />
+                </div>
+                <div>
+                    <label class="block font-medium mb-1">过滤条件（可选，多个用 AND 连接；走 SQL 白名单）</label>
+                    <InputText v-model="sourceForm.where" class="w-full" placeholder="region = 'North' AND amount > 100" />
+                </div>
+            </template>
+            <div class="text-xs text-surface-400">生成与定时导出将使用此配置；未配置时保留旧演示数据源。</div>
+        </div>
+        <template #footer>
+            <Button label="取消" severity="secondary" @click="sourceDialog = false" />
+            <Button label="保存" icon="pi pi-save" @click="saveSource" />
         </template>
     </Dialog>
 </template>

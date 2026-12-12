@@ -2,12 +2,14 @@ package ai.businessintelligence.datasource.service;
 
 import ai.businessintelligence.datasource.dao.DataSourceDao;
 import ai.businessintelligence.datasource.dao.DataSourceTypeDao;
+import ai.businessintelligence.datasource.cache.QueryResultCache;
 import ai.businessintelligence.datasource.entity.ConnectionTestResult;
 import ai.businessintelligence.datasource.entity.DataSourceConfig;
 import ai.businessintelligence.datasource.entity.DataSourceType;
 import ai.businessintelligence.datasource.entity.QueryColumn;
 import ai.businessintelligence.datasource.entity.QueryResult;
 import ai.businessintelligence.datasource.dto.SqlExecuteRequest;
+import ai.businessintelligence.datasource.support.CredentialCipher;
 import ai.businessintelligence.datasource.support.JdbcUrlBuilder;
 import ai.businessintelligence.datasource.support.SqlGuard;
 import ai.businessintelligence.governance.service.ColumnPermissionService;
@@ -55,12 +57,36 @@ public class DataSourceService {
     @Autowired private DataSourceDao dataSourceDao;
     @Autowired private DataSourceTypeDao dataSourceTypeDao;
     @Autowired private ColumnPermissionService columnPermissionService;
+    // 单元测试手动构造时可为 null：跳过缓存
+    @Autowired(required = false)
+    private QueryResultCache queryResultCache;
+    // 凭据加密器：未配置加密密钥或单元测试手动构造时可为 null（透传，不做加解密/掩码）
+    @Autowired(required = false)
+    private CredentialCipher credentialCipher;
+    // 数据源访问控制：单元测试手动构造时可为 null（跳过 ACL 校验）
+    @Autowired(required = false)
+    private DataSourceAccessService dataSourceAccessService;
+    // 多租户隔离：单元测试手动构造时可为 null（不过滤租户）
+    @Autowired(required = false)
+    private ai.businessintelligence.system.service.TenantIsolationService tenantIsolationService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<Long, HikariDataSource> pools = new ConcurrentHashMap<>();
 
     public List<DataSourceConfig> list() {
-        return dataSourceDao.findAll();
+        List<DataSourceConfig> configs = dataSourceDao.findAll();
+        configs.forEach(this::maskSecrets);
+        // 访问控制：过滤掉当前用户无权访问的数据源（无接入 access service 时不过滤，单元测试兼容）
+        if (dataSourceAccessService != null) {
+            configs = dataSourceAccessService.filterAccessible(configs);
+        }
+        // 多租户隔离：非管理员仅见本租户数据源（tenantId 为 NULL 视为默认租户）
+        if (tenantIsolationService != null) {
+            configs = configs.stream()
+                .filter(ds -> tenantIsolationService.canAccessTenant(ds.getTenantId()))
+                .collect(java.util.stream.Collectors.toList());
+        }
+        return configs;
     }
 
     public List<DataSourceType> listTypes() {
@@ -68,16 +94,22 @@ public class DataSourceService {
     }
 
     public DataSourceConfig get(Long id) {
-        return require(id);
+        return maskedCopy(require(id));
     }
 
     public DataSourceConfig create(DataSourceConfig request) {
         validate(request);
+        // 敏感字段（password/apiKey 等）落库前加密；响应返回副本并掩码，凭据/密文不回传
+        request.setConnConfigJson(encryptForStorage(request.getConnConfigJson()));
+        // 多租户：新数据源归属创建者所在租户
+        if (tenantIsolationService != null) {
+            request.setTenantId(tenantIsolationService.currentTenantId());
+        }
         Long id = dataSourceDao.insert(request);
         if (id != null) {
             request.setId(id);
         }
-        return request;
+        return maskedCopy(request);
     }
 
     public DataSourceConfig update(DataSourceConfig request) {
@@ -87,12 +119,17 @@ public class DataSourceService {
         DataSourceConfig existing = require(request.getId());
         if (request.getName() != null) existing.setName(request.getName());
         if (request.getTypeCode() != null) existing.setTypeCode(request.getTypeCode());
-        if (request.getConnConfigJson() != null) existing.setConnConfigJson(request.getConnConfigJson());
+        if (request.getConnConfigJson() != null) {
+            // 前端编辑会把掩码 ****** 原样回传：哨兵字段保留库里密文，避免"改个名字就把密码改成 ******"
+            request.setConnConfigJson(preserveMaskedSecrets(request.getConnConfigJson(), existing.getConnConfigJson()));
+            existing.setConnConfigJson(request.getConnConfigJson());
+        }
         if (request.getDescription() != null) existing.setDescription(request.getDescription());
         validate(existing);
+        existing.setConnConfigJson(encryptForStorage(existing.getConnConfigJson()));
         dataSourceDao.update(existing);
         evict(request.getId());
-        return require(request.getId());
+        return maskedCopy(existing);
     }
 
     public void delete(Long id) {
@@ -134,6 +171,22 @@ public class DataSourceService {
         int timeout = clamp(request.getTimeoutSeconds(), DEFAULT_TIMEOUT_SECONDS, 1, HARD_TIMEOUT_SECONDS);
         String sql = request.getSql().trim();
         DataSourceConfig ds = require(request.getDataSourceId());
+        // 数据源级访问控制：管理员/创建者/规则命中；拒绝统一 403（先于缓存命中，杜绝越权读缓存）
+        if (dataSourceAccessService != null) {
+            dataSourceAccessService.assertCanQuery(ds);
+        }
+
+        // 查询结果缓存：默认关闭（query.cache.enabled）；DML/强制刷新(cacheable=false)不缓存
+        boolean cacheable = queryResultCache != null && queryResultCache.isEnabled()
+            && !Boolean.TRUE.equals(request.getAllowDml())
+            && !Boolean.FALSE.equals(request.getCacheable());
+        if (cacheable) {
+            QueryResult cached = queryResultCache.get(request.getDataSourceId(), sql, maxRows);
+            if (cached != null) {
+                cached.setElapsedMs(0);
+                return cached;
+            }
+        }
 
         long start = System.currentTimeMillis();
         try (Connection connection = pool(ds).getConnection();
@@ -147,10 +200,14 @@ public class DataSourceService {
             try (ResultSet rs = statement.getResultSet()) {
                 QueryResult result = readRows(rs, maxRows, sql);
                 result.setElapsedMs(System.currentTimeMillis() - start);
-                if (columnPermissionService == null) {
-                    return result;
+                QueryResult permitted = columnPermissionService == null
+                    ? result
+                    : columnPermissionService.applyToResult(result, request.getDataSourceId());
+                // 缓存写入发生在列级权限之后，且键含用户身份，避免跨用户数据泄漏
+                if (cacheable) {
+                    queryResultCache.put(request.getDataSourceId(), sql, maxRows, permitted);
                 }
-                return columnPermissionService.applyToResult(result, request.getDataSourceId());
+                return permitted;
             }
         } catch (SQLException e) {
             throw new IllegalStateException("SQL 执行失败：" + rootMessage(e), e);
@@ -263,7 +320,12 @@ public class DataSourceService {
             return Map.of();
         }
         try {
-            return objectMapper.readValue(ds.getConnConfigJson(), new TypeReference<Map<String, Object>>() {});
+            // 用时解密：库里存的是 enc:v1: 密文（未配置加密密钥时为明文，原样解析）
+            String json = ds.getConnConfigJson();
+            if (credentialCipher != null) {
+                json = credentialCipher.decryptConfigJson(json);
+            }
+            return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("连接配置不是合法 JSON：" + e.getOriginalMessage());
         }
@@ -285,6 +347,71 @@ public class DataSourceService {
             throw new IllegalArgumentException("数据源不存在：" + id);
         }
         return ds;
+    }
+
+    /** 保存前加密（cipher 未接线时透传，单元测试兼容） */
+    private String encryptForStorage(String json) {
+        return credentialCipher == null ? json : credentialCipher.encryptConfigJson(json);
+    }
+
+    /** 出参掩码：敏感字段替换为 ******，凭据永不回传前端 */
+    private DataSourceConfig maskSecrets(DataSourceConfig ds) {
+        if (ds != null && credentialCipher != null) {
+            ds.setConnConfigJson(credentialCipher.maskConfigJson(ds.getConnConfigJson()));
+        }
+        return ds;
+    }
+
+    /** 响应副本：掩码作用于副本，避免变更 DAO 实体（该实体可能被调用方继续使用） */
+    private DataSourceConfig maskedCopy(DataSourceConfig ds) {
+        if (ds == null) {
+            return null;
+        }
+        DataSourceConfig copy = new DataSourceConfig();
+        copy.setId(ds.getId());
+        copy.setName(ds.getName());
+        copy.setTypeCode(ds.getTypeCode());
+        copy.setConnConfigJson(ds.getConnConfigJson());
+        copy.setDescription(ds.getDescription());
+        copy.setHealthStatus(ds.getHealthStatus());
+        copy.setLastHeartbeatAt(ds.getLastHeartbeatAt());
+        copy.setCreatedBy(ds.getCreatedBy());
+        copy.setCreatedAt(ds.getCreatedAt());
+        copy.setUpdatedBy(ds.getUpdatedBy());
+        copy.setUpdatedAt(ds.getUpdatedAt());
+        copy.setDeleted(ds.getDeleted());
+        return maskSecrets(copy);
+    }
+
+    /**
+     * 编辑回传保真：前端把掩码 ****** 的敏感字段原样回传时，保留库里的原值（密文），
+     * 避免把真实凭据覆盖为占位符。
+     */
+    private String preserveMaskedSecrets(String incomingJson, String storedJson) {
+        if (incomingJson == null || incomingJson.isBlank() || storedJson == null || storedJson.isBlank()) {
+            return incomingJson;
+        }
+        try {
+            Map<String, Object> incoming = objectMapper.readValue(incomingJson, new TypeReference<Map<String, Object>>() {});
+            Map<String, Object> stored = objectMapper.readValue(storedJson, new TypeReference<Map<String, Object>>() {});
+            boolean changed = false;
+            for (Map.Entry<String, Object> entry : incoming.entrySet()) {
+                if (!(entry.getValue() instanceof String value)
+                        || !CredentialCipher.SENSITIVE_KEYS.contains(entry.getKey())
+                        || !CredentialCipher.isMasked(value)) {
+                    continue;
+                }
+                Object storedValue = stored.get(entry.getKey());
+                if (storedValue != null) {
+                    entry.setValue(storedValue);
+                    changed = true;
+                }
+            }
+            return changed ? objectMapper.writeValueAsString(incoming) : incomingJson;
+        } catch (Exception e) {
+            // 非法 JSON 交给 validate 报错，这里不吞配置
+            return incomingJson;
+        }
     }
 
     private String rootMessage(Throwable e) {

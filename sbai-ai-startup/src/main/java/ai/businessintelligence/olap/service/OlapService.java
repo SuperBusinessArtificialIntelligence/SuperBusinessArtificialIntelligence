@@ -4,6 +4,7 @@ import ai.businessintelligence.common.sql.SqlTokens;
 import ai.businessintelligence.datasource.dto.SqlExecuteRequest;
 import ai.businessintelligence.datasource.entity.QueryResult;
 import ai.businessintelligence.datasource.service.DataSourceService;
+import ai.businessintelligence.governance.service.RowLevelSecurityService;
 import ai.businessintelligence.olap.dao.OlapDao;
 import ai.businessintelligence.olap.entity.CubeDefinition;
 import ai.businessintelligence.olap.entity.CubeQueryRequest;
@@ -19,6 +20,25 @@ public class OlapService {
 
     @Autowired private OlapDao olapDao;
     @Autowired private DataSourceService dataSourceService;
+    // 单元测试手动构造时可为 null：跳过行级安全注入
+    @Autowired(required = false)
+    private RowLevelSecurityService rowLevelSecurityService;
+
+    /** 按数据集源表取行级安全条件；规则缺失或服务未注入时返回空列表。 */
+    private List<String> rowFiltersFor(CubeDefinition cube) {
+        if (rowLevelSecurityService == null || cube == null || cube.getDataSourceId() == null) {
+            return List.of();
+        }
+        String table = cube.getSourceTable();
+        if (table == null || table.isBlank()) {
+            return List.of();
+        }
+        try {
+            return rowLevelSecurityService.conditionsFor(cube.getDataSourceId(), table.trim());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("行级安全规则评估失败：" + e.getMessage(), e);
+        }
+    }
 
     public List<CubeDefinition> list() {
         return olapDao.findAll();
@@ -67,14 +87,13 @@ public class OlapService {
             throw new IllegalArgumentException("查询请求不能为空");
         }
         CubeDefinition cube = request.getCubeId() == null ? null : olapDao.findById(request.getCubeId());
-        String sql = CubeSqlBuilder.build(cube, request);
+        String sql = CubeSqlBuilder.build(cube, request, rowFiltersFor(cube));
 
         Long dataSourceId = request.getDataSourceId() != null
             ? request.getDataSourceId() : cube.getDataSourceId();
         if (dataSourceId == null) {
             throw new IllegalArgumentException("数据集未绑定数据源，请在请求中指定 dataSourceId");
         }
-
         SqlExecuteRequest execute = new SqlExecuteRequest();
         execute.setDataSourceId(dataSourceId);
         execute.setSql(sql);

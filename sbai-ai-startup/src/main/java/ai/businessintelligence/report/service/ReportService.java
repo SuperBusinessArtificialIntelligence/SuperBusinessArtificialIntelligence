@@ -1,9 +1,15 @@
 package ai.businessintelligence.report.service;
 
+import ai.businessintelligence.auth.dao.UserDao;
+import ai.businessintelligence.auth.entity.User;
+import ai.businessintelligence.common.SecurityUtils;
+import ai.businessintelligence.common.sql.SqlTemplate;
+import ai.businessintelligence.common.sql.SqlTokens;
 import ai.businessintelligence.datasource.dto.SqlExecuteRequest;
 import ai.businessintelligence.datasource.entity.QueryColumn;
 import ai.businessintelligence.datasource.entity.QueryResult;
 import ai.businessintelligence.datasource.service.DataSourceService;
+import ai.businessintelligence.datasource.support.SqlGuard;
 import ai.businessintelligence.report.dao.ReportDao;
 import ai.businessintelligence.report.entity.ReportDefinition;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -15,6 +21,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -38,15 +45,33 @@ public class ReportService {
 
     @Autowired private ReportDao reportDao;
     @Autowired private DataSourceService dataSourceService;
+    // 单元测试手动构造时可为 null：模板渲染退化为匿名上下文
+    @Autowired(required = false)
+    private UserDao userDao;
+    // 多租户隔离：单元测试手动构造时可为 null（不过滤租户）
+    @Autowired(required = false)
+    private ai.businessintelligence.system.service.TenantIsolationService tenantIsolationService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public List<ReportDefinition> list() {
-        return reportDao.findAll();
+        List<ReportDefinition> reports = reportDao.findAll();
+        if (tenantIsolationService != null) {
+            reports = reports.stream()
+                .filter(r -> tenantIsolationService.canAccessTenant(r.getTenantId()))
+                .collect(java.util.stream.Collectors.toList());
+        }
+        return reports;
     }
 
     public List<ReportDefinition> search(String keyword) {
-        return reportDao.search(keyword);
+        List<ReportDefinition> reports = reportDao.search(keyword);
+        if (tenantIsolationService != null) {
+            reports = reports.stream()
+                .filter(r -> tenantIsolationService.canAccessTenant(r.getTenantId()))
+                .collect(java.util.stream.Collectors.toList());
+        }
+        return reports;
     }
 
     public ReportDefinition get(Long id) {
@@ -59,6 +84,10 @@ public class ReportService {
 
     public ReportDefinition create(ReportDefinition r) {
         validate(r);
+        // 多租户：新报表归属创建者所在租户
+        if (tenantIsolationService != null && r.getTenantId() == null) {
+            r.setTenantId(tenantIsolationService.currentTenantId());
+        }
         Long id = reportDao.insert(r);
         if (id != null) {
             r.setId(id);
@@ -146,24 +175,186 @@ public class ReportService {
             case "word", "docx", "doc" -> exportWord(generated);
             case "ppt", "pptx" -> exportPpt(generated);
             case "pdf" -> exportPdf(generated);
+            case "xlsx", "excel" -> exportExcel(generated);
             default -> ("Report content: " + generated.get("name")).getBytes();
         };
+    }
+
+    @SuppressWarnings("unchecked")
+    private byte[] exportExcel(Map<String, Object> generated) {
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook workbook = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            org.apache.poi.xssf.usermodel.XSSFSheet sheet = workbook.createSheet("report");
+            List<?> columnsRaw = (List<?>) generated.getOrDefault("columns", List.of());
+            List<String> columns = columnsRaw.stream()
+                .map(c -> c instanceof QueryColumn queryColumn ? queryColumn.getName() : String.valueOf(c))
+                .toList();
+            List<Map<String, Object>> rows = (List<Map<String, Object>>) generated.getOrDefault("rows", List.of());
+
+            org.apache.poi.xssf.usermodel.XSSFRow header = sheet.createRow(0);
+            for (int i = 0; i < columns.size(); i++) {
+                header.createCell(i).setCellValue(columns.get(i));
+            }
+            for (int r = 0; r < rows.size(); r++) {
+                org.apache.poi.xssf.usermodel.XSSFRow row = sheet.createRow(r + 1);
+                for (int c = 0; c < columns.size(); c++) {
+                    Object value = rows.get(r).get(columns.get(c));
+                    if (value instanceof Number number) {
+                        row.createCell(c).setCellValue(number.doubleValue());
+                    } else if (value != null) {
+                        row.createCell(c).setCellValue(String.valueOf(value));
+                    }
+                }
+            }
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("Excel 导出失败：" + e.getMessage(), e);
+        }
     }
 
     private void validate(ReportDefinition r) {
         if (r == null || !StringUtils.hasText(r.getName())) {
             throw new IllegalArgumentException("报表名称不能为空");
         }
+        // 保存时即校验数据源配置，避免调度时才发现非法 SQL
+        validateSourceConfig(r);
     }
 
+    /** 校验 templateConfigJson 中的数据源配置（sql / table 两种模式）。 */
+    private void validateSourceConfig(ReportDefinition r) {
+        if (!StringUtils.hasText(r.getTemplateConfigJson())) {
+            return;
+        }
+        Object parsed = parseJson(r.getTemplateConfigJson());
+        if (!(parsed instanceof Map<?, ?> config)) {
+            return;
+        }
+        String sql = str(config.get("sql"));
+        if (StringUtils.hasText(sql)) {
+            // 模板变量白名单 + 渲染后只读校验，两道防线都在保存时完成
+            SqlTemplate.validate(sql);
+            SqlGuard.validate(renderTemplate(sql), false);
+            return;
+        }
+        String table = str(config.get("table"));
+        if (StringUtils.hasText(table)) {
+            SqlTokens.identifier(table, "报表源表");
+            if (config.get("columns") instanceof List<?> columns) {
+                for (Object column : columns) {
+                    if (column != null && StringUtils.hasText(String.valueOf(column))) {
+                        SqlTokens.identifier(String.valueOf(column), "报表输出列");
+                    }
+                }
+            }
+            if (config.get("where") instanceof List<?> conditions) {
+                for (Object condition : conditions) {
+                    if (condition != null && StringUtils.hasText(String.valueOf(condition))) {
+                        SqlTokens.filter(String.valueOf(condition));
+                    }
+                }
+            }
+            if (StringUtils.hasText(str(config.get("orderBy")))) {
+                String[] bits = str(config.get("orderBy")).trim().split("\\s+");
+                SqlTokens.identifier(bits[0], "报表排序列");
+                if (bits.length > 1) {
+                    String direction = bits[1].toUpperCase(Locale.ROOT);
+                    if (!direction.equals("ASC") && !direction.equals("DESC")) {
+                        throw new IllegalArgumentException("非法排序方向：" + bits[1]);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 报表数据源泛化：
+     * <ul>
+     *   <li>{@code templateConfigJson.sql}：自定义只读 SQL（SqlGuard 校验）；</li>
+     *   <li>{@code templateConfigJson.table}：表 + 可选 columns/where/orderBy（标识符与条件均走白名单）；</li>
+     *   <li>都未配置时回退旧演示类型（summary/chart/tabular）。</li>
+     * </ul>
+     */
     private String buildQuerySql(ReportDefinition r) {
-        String type = r.getReportType() == null ? "tabular" : r.getReportType().toLowerCase();
+        Object parsed = parseJson(r.getTemplateConfigJson());
+        if (parsed instanceof Map<?, ?> config) {
+            String sql = str(config.get("sql"));
+            if (StringUtils.hasText(sql)) {
+                String rendered = renderTemplate(sql);
+                SqlGuard.validate(rendered, false);
+                return rendered;
+            }
+            String table = str(config.get("table"));
+            if (StringUtils.hasText(table)) {
+                return tableSql(config, table.trim());
+            }
+        }
+        String type = r.getReportType() == null ? "tabular" : r.getReportType().toLowerCase(Locale.ROOT);
         return switch (type) {
             case "summary" -> "SELECT 'summary' AS category, COUNT(1) AS total FROM t_user";
             case "chart" -> "SELECT 'series' AS series, DATE_FORMAT(created_at,'%Y-%m-%d') AS dt, COUNT(1) AS value FROM t_user GROUP BY dt ORDER BY dt LIMIT 100";
             case "tabular" -> "SELECT id, username, email, created_at FROM t_user ORDER BY id LIMIT 100";
             default -> "SELECT 1 AS value";
         };
+    }
+
+    private String tableSql(Map<?, ?> config, String table) {
+        StringBuilder sql = new StringBuilder("SELECT ");
+        Object columnsObj = config.get("columns");
+        if (columnsObj instanceof List<?> columns && !columns.isEmpty()) {
+            List<String> parts = new ArrayList<>();
+            for (Object column : columns) {
+                if (column != null && StringUtils.hasText(String.valueOf(column))) {
+                    parts.add(SqlTokens.identifier(String.valueOf(column), "报表输出列"));
+                }
+            }
+            sql.append(parts.isEmpty() ? "*" : String.join(", ", parts));
+        } else {
+            sql.append("*");
+        }
+        sql.append(" FROM ").append(SqlTokens.identifier(table, "报表源表"));
+
+        List<String> conditions = new ArrayList<>();
+        if (config.get("where") instanceof List<?> where) {
+            for (Object condition : where) {
+                if (condition != null && StringUtils.hasText(String.valueOf(condition))) {
+                    conditions.add(SqlTokens.filter(String.valueOf(condition)));
+                }
+            }
+        }
+        if (!conditions.isEmpty()) {
+            sql.append(" WHERE ").append(String.join(" AND ", conditions));
+        }
+        if (StringUtils.hasText(str(config.get("orderBy")))) {
+            String[] bits = str(config.get("orderBy")).trim().split("\\s+");
+            sql.append(" ORDER BY ").append(SqlTokens.identifier(bits[0], "报表排序列"));
+            if (bits.length > 1) {
+                sql.append(' ').append(bits[1].toUpperCase(Locale.ROOT));
+            }
+        }
+        return sql.toString();
+    }
+
+    private String str(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    /** 渲染 SQL 模板（{{ today }}/{{ current_username }} 等白名单变量），失败抛错由上层处理。 */
+    private String renderTemplate(String sql) {
+        return SqlTemplate.render(sql, SqlTemplate.currentUserContext(currentUsername()));
+    }
+
+    private String currentUsername() {
+        if (userDao == null) {
+            return null;
+        }
+        try {
+            Long userId = SecurityUtils.getCurrentUserId();
+            User user = userId == null ? null : userDao.findById(userId);
+            return user == null ? null : user.getUsername();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private List<Map<String, Object>> toObjectRows(QueryResult result) {
