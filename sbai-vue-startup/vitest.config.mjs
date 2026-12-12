@@ -11,7 +11,7 @@ export default defineConfig({
     },
     test: {
         environment: 'jsdom',
-        include: ['src/**/*.{test,spec}.{js,mjs}'],
+        include: ['src/**/*.{test,spec}.{js,mjs}', 'cli/**/*.{test,spec}.{js,mjs}'],
         clearMocks: true,
         restoreMocks: true,
         testTimeout: 20000,
