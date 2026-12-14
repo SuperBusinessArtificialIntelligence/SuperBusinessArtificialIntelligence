@@ -2,7 +2,8 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { getTypes, getSchemas, getTables, getColumns, create, update, getById, testConnection } from '@/api/datasources';
-import { typeConfig, connectionPreview, SKIP_TABLE_STEP_CATEGORIES } from '@/config/datasource-types';
+import { typeConfig, connectionPreview, SKIP_TABLE_STEP_CATEGORIES, SUPPORTED_TYPES, initFormValues, searchTypes } from '@/config/datasource-types';
+import { qrows, pickSchema, mapColumn, mapTable } from '@/utils/dsMeta';
 import { t } from '@/i18n';
 
 const router = useRouter();
@@ -43,6 +44,9 @@ function categoryLabel(cat) {
 
 const selectedType = ref(null);
 const selectedSubtype = ref(null);
+const searchKeyword = ref('');
+const nameAutoSet = ref(false);
+const showAdvanced = ref(false);
 
 const categoryMeta = {
     RDBMS: { icon: 'pi pi-database', color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/10' },
@@ -102,6 +106,7 @@ onMounted(() => {
             .then((r) => {
                 const ds = r.data || {};
                 const config = JSON.parse(ds.connConfigJson || '{}');
+                storedConfig.value = config;
                 selectedType.value = dsTypes.value.find((g) => g.items.some((i) => i.value === ds.typeCode))?.category || null;
                 selectedSubtype.value = ds.typeCode;
                 const cfg = typeConfig(ds.typeCode);
@@ -128,6 +133,9 @@ const connForm = ref({
     ssl: false
 });
 
+// 编辑模式：暂存原连接配置 JSON，切换类型时尽量保留已有参数
+const storedConfig = ref({});
+
 const activeType = computed(() => (selectedSubtype.value ? typeConfig(selectedSubtype.value) : null));
 
 const fields = computed(() => {
@@ -141,6 +149,32 @@ const fields = computed(() => {
 });
 
 const uriPreview = computed(() => connectionPreview(selectedSubtype.value, connForm.value));
+
+// 第 1 步：Superset 式搜索 + "支持的数据库"置顶卡片
+const keyword = computed(() => String(searchKeyword.value).trim().toLowerCase());
+
+const supportedItems = computed(() => {
+    const kw = keyword.value;
+    return SUPPORTED_TYPES.filter((s) => {
+        const cfg = typeConfig(s.code);
+        if (!cfg) return false;
+        return !kw || cfg.name.toLowerCase().includes(kw) || cfg.code.toLowerCase().includes(kw);
+    }).map((s) => ({ value: s.code, label: typeConfig(s.code).name, desc: s.desc }));
+});
+
+const flatSearchItems = computed(() => {
+    if (!keyword.value) return [];
+    return searchTypes(keyword.value).map((t) => ({ value: t.code, label: t.name }));
+});
+
+const filteredGroups = computed(() => {
+    const kw = keyword.value;
+    if (!kw) return dsTypes.value;
+    return dsTypes.value.map((g) => ({ ...g, items: g.items.filter((i) => i.label.toLowerCase().includes(kw) || i.value.toLowerCase().includes(kw)) })).filter((g) => g.items.length);
+});
+
+const basicFields = computed(() => fields.value.filter((f) => f.group !== 'adv'));
+const advancedFields = computed(() => fields.value.filter((f) => f.group === 'adv'));
 
 const skipTableStep = computed(() => {
     const cfg = activeType.value;
@@ -190,13 +224,15 @@ function doTestConnection() {
             testMessage.value = result.message || (result.success !== false ? t('ds.connSuccessMsg') : t('ds.connFailMsg'));
             if (result.success !== false) {
                 return getSchemas(createdDsId.value).then((schemasRes) => {
-                    const schemas = schemasRes.data || [];
-                    schemaPreview.value = schemas.map((s) => ({
-                        schema: typeof s === 'string' ? s : s.name || s.schema,
+                    schemaPreview.value = qrows(schemasRes).map((s) => ({
+                        schema: typeof s === 'string' ? s : s.schema_name || s.name || s.schema,
                         tables: s.tables || s.count || 0
                     }));
                     if (schemaPreview.value.length) {
-                        currentSchema.value = schemaPreview.value[0].schema;
+                        currentSchema.value = pickSchema(
+                            schemaPreview.value.map((s) => ({ schema_name: s.schema })),
+                            connForm.value
+                        );
                     }
                 });
             }
@@ -219,7 +255,7 @@ function toggleTable(name) {
     expandedTables.value[name] = !expandedTables.value[name];
     if (expandedTables.value[name] && !tableColumns.value[name] && createdDsId.value) {
         getColumns(createdDsId.value, currentSchema.value, name).then((r) => {
-            tableColumns.value[name] = r.data || [];
+            tableColumns.value[name] = qrows(r).map(mapColumn);
         });
     }
 }
@@ -227,13 +263,14 @@ function toggleTable(name) {
 const selectedTables = computed(() => tables.value.filter((t) => t.selected));
 
 const configSummary = computed(() => ({
-    [t('ds.sourceType')]: selectedSubtype.value,
+    [t('ds.sourceType')]: activeType.value?.name || selectedSubtype.value,
     [t('ds.connName')]: connForm.value.name || t('ds.notSet'),
     [t('ds.host')]: connForm.value.host || t('ds.notSet'),
     [t('ds.port')]: connForm.value.port || t('ds.notSet'),
     [t('ds.database')]: connForm.value.database || t('ds.notSet'),
     [t('ds.sslEnabled')]: connForm.value.ssl ? t('ds.yes') : t('ds.no'),
-    [t('ds.selectedTables')]: selectedTables.value.length ? selectedTables.value.map((x) => x.name).join(', ') : t('ds.none')
+    [t('ds.selectedTables')]: selectedTables.value.length ? selectedTables.value.map((x) => x.name).join(', ') : t('ds.none'),
+    [t('ds.connectionString')]: uriPreview.value || t('ds.notSet')
 }));
 
 function nextStep() {
@@ -241,14 +278,7 @@ function nextStep() {
         tablesLoading.value = true;
         getTables(createdDsId.value, currentSchema.value)
             .then((r) => {
-                const rawTables = r.data || [];
-                tables.value = rawTables.map((t) => ({
-                    name: typeof t === 'string' ? t : t.name || t.tableName,
-                    rows: t.rows || t.rowCount || 0,
-                    size: t.size || t.tableSize || '-',
-                    columns: t.columns || t.columnCount || 0,
-                    selected: false
-                }));
+                tables.value = qrows(r).map((t) => ({ ...mapTable(t), selected: false }));
             })
             .finally(() => {
                 tablesLoading.value = false;
@@ -293,16 +323,25 @@ function finish() {
 function selectSubtype(subtype) {
     selectedSubtype.value = subtype;
     const cfg = typeConfig(subtype);
-    if (cfg && cfg.defaultPort && !connForm.value.port) {
-        connForm.value.port = String(cfg.defaultPort);
-    }
-    if (cfg) {
+    if (!cfg) return;
+    // 初始化该数据源表单：连接名称以数据源名称命名，并预填 host/端口/库名等默认值（对标 Superset）
+    const form = initFormValues(subtype) || {};
+    // 编辑模式：切换类型时尽量保留已保存的连接参数
+    if (editMode.value) {
         cfg.fields.forEach((f) => {
-            if (f.default !== undefined && connForm.value[f.key] === undefined) {
-                connForm.value[f.key] = f.default;
-            }
+            const v = storedConfig.value[f.key];
+            if (v !== undefined && v !== null && v !== '') form[f.key] = v;
         });
     }
+    const manualName = connForm.value.name && !nameAutoSet.value;
+    if (manualName) {
+        // 用户已手动填写连接名称：保留，不覆盖
+        form.name = connForm.value.name;
+    } else {
+        nameAutoSet.value = true;
+    }
+    connForm.value = form;
+    showAdvanced.value = false;
 }
 </script>
 
@@ -313,14 +352,47 @@ function selectSubtype(subtype) {
         <Steps :model="steps" :activeStep="currentStep" readonly class="mb-8" />
 
         <div v-if="currentStep === 0" class="flex flex-col gap-6">
-            <div v-for="group in dsTypes" :key="group.category" class="flex flex-col gap-2">
+            <IconField class="w-full max-w-md">
+                <InputIcon class="pi pi-search" />
+                <InputText v-model="searchKeyword" :placeholder="t('ds.searchType')" class="w-full" />
+            </IconField>
+
+            <!-- 支持的数据库（Superset 风格置顶卡片：名称 + 简介） -->
+            <div v-if="supportedItems.length" class="flex flex-col gap-2">
                 <div class="flex items-center gap-2 mb-1">
-                    <i :class="[group.icon, group.color]"></i>
-                    <span class="font-medium text-surface-700 dark:text-surface-200 text-sm">{{ categoryLabel(group.category) }}</span>
+                    <i class="pi pi-check-circle text-green-500"></i>
+                    <span class="font-medium text-surface-700 dark:text-surface-200 text-sm">{{ t('ds.supportedDatabases') }}</span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    <div
+                        v-for="item in supportedItems"
+                        :key="item.value"
+                        class="flex items-start gap-3 px-4 py-3 rounded-lg border cursor-pointer transition-all"
+                        :class="
+                            selectedSubtype === item.value
+                                ? 'border-primary bg-primary-50 dark:bg-primary-500/10 text-primary'
+                                : 'border-surface-200 dark:border-surface-600 hover:border-surface-300 dark:hover:border-surface-500 text-surface-700 dark:text-surface-200'
+                        "
+                        @click="selectSubtype(item.value)"
+                    >
+                        <i class="pi pi-database text-blue-500 mt-1"></i>
+                        <div class="flex flex-col gap-1">
+                            <span class="font-medium text-sm">{{ item.label }}</span>
+                            <span class="text-xs text-surface-500 dark:text-surface-400">{{ item.desc }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 搜索命中结果（平铺） -->
+            <div v-if="keyword && flatSearchItems.length" class="flex flex-col gap-2">
+                <div class="flex items-center gap-2 mb-1">
+                    <i class="pi pi-filter text-surface-500"></i>
+                    <span class="font-medium text-surface-700 dark:text-surface-200 text-sm">{{ t('ds.searchResults') }}</span>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <div
-                        v-for="item in group.items"
+                        v-for="item in flatSearchItems"
                         :key="item.value"
                         class="flex items-center gap-2 px-4 py-3 rounded-lg border cursor-pointer transition-all min-w-[130px]"
                         :class="
@@ -330,20 +402,48 @@ function selectSubtype(subtype) {
                         "
                         @click="selectSubtype(item.value)"
                     >
-                        <i :class="[group.icon, selectedSubtype === item.value ? 'text-primary' : group.color]"></i>
+                        <i class="pi pi-database" :class="selectedSubtype === item.value ? 'text-primary' : 'text-surface-500'"></i>
                         <span class="font-medium text-sm">{{ item.label }}</span>
                     </div>
                 </div>
             </div>
+
+            <!-- 全部数据源（分类分组） -->
+            <template v-if="!keyword">
+                <div v-for="group in filteredGroups" :key="group.category" class="flex flex-col gap-2">
+                    <div class="flex items-center gap-2 mb-1">
+                        <i :class="[group.icon, group.color]"></i>
+                        <span class="font-medium text-surface-700 dark:text-surface-200 text-sm">{{ categoryLabel(group.category) }}</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <div
+                            v-for="item in group.items"
+                            :key="item.value"
+                            class="flex items-center gap-2 px-4 py-3 rounded-lg border cursor-pointer transition-all min-w-[130px]"
+                            :class="
+                                selectedSubtype === item.value
+                                    ? 'border-primary bg-primary-50 dark:bg-primary-500/10 text-primary'
+                                    : 'border-surface-200 dark:border-surface-600 hover:border-surface-300 dark:hover:border-surface-500 text-surface-700 dark:text-surface-200'
+                            "
+                            @click="selectSubtype(item.value)"
+                        >
+                            <i :class="[group.icon, selectedSubtype === item.value ? 'text-primary' : group.color]"></i>
+                            <span class="font-medium text-sm">{{ item.label }}</span>
+                        </div>
+                    </div>
+                </div>
+            </template>
         </div>
 
         <div v-if="currentStep === 1" class="flex flex-col gap-4 max-w-3xl">
+            <Message severity="info" :closable="false">{{ t('ds.initHint') }}</Message>
             <div class="grid grid-cols-12 gap-4">
                 <div class="col-span-12">
                     <label class="text-surface-600 dark:text-surface-300 text-sm font-medium block mb-1">{{ t('ds.connName') }}</label>
                     <InputText v-model="connForm.name" :placeholder="t('ds.phConnName')" class="w-full" />
+                    <small class="text-surface-500 dark:text-surface-400 mt-1 block">{{ t('ds.connNameHint') }}</small>
                 </div>
-                <template v-for="f in fields" :key="f.key">
+                <template v-for="f in basicFields" :key="f.key">
                     <div class="col-span-12 md:col-span-6">
                         <label class="text-surface-600 dark:text-surface-300 text-sm font-medium block mb-1">{{ t(f.label) }}</label>
                         <InputText v-if="f.type === 'text'" v-model="connForm[f.key]" :placeholder="t(f.placeholder || '')" class="w-full" />
@@ -358,6 +458,34 @@ function selectSubtype(subtype) {
                     </div>
                 </template>
             </div>
+
+            <!-- 高级选项（Superset 风格：基础参数 + 可折叠高级参数） -->
+            <div v-if="advancedFields.length" class="rounded-lg border border-surface-200 dark:border-surface-600">
+                <button type="button" class="w-full flex items-center justify-between px-4 py-3 bg-surface-50 dark:bg-surface-800 rounded-t-lg cursor-pointer border-none" @click="showAdvanced = !showAdvanced">
+                    <span class="flex items-center gap-2 font-medium text-surface-700 dark:text-surface-200 text-sm">
+                        <i class="pi pi-sliders-h text-surface-500"></i>
+                        {{ t('ds.advancedOptions') }}
+                    </span>
+                    <i :class="['pi text-sm text-surface-500', showAdvanced ? 'pi-chevron-up' : 'pi-chevron-down']"></i>
+                </button>
+                <div v-if="showAdvanced" class="grid grid-cols-12 gap-4 p-4">
+                    <template v-for="f in advancedFields" :key="f.key">
+                        <div class="col-span-12 md:col-span-6">
+                            <label class="text-surface-600 dark:text-surface-300 text-sm font-medium block mb-1">{{ t(f.label) }}</label>
+                            <InputText v-if="f.type === 'text'" v-model="connForm[f.key]" :placeholder="t(f.placeholder || '')" class="w-full" />
+                            <InputText v-else-if="f.type === 'password'" v-model="connForm[f.key]" type="password" :placeholder="t(f.placeholder || '')" class="w-full" />
+                            <InputNumber v-else-if="f.type === 'number'" v-model="connForm[f.key]" class="w-full" />
+                            <Select v-else-if="f.type === 'select'" v-model="connForm[f.key]" :options="f.options" optionLabel="label" optionValue="value" class="w-full" />
+                            <Textarea v-else-if="f.type === 'textarea'" v-model="connForm[f.key]" :rows="5" class="w-full" />
+                            <div v-else-if="f.type === 'switch'" class="flex items-center gap-2 pt-1">
+                                <InputSwitch v-model="connForm[f.key]" />
+                                <span class="text-surface-600 dark:text-surface-300 text-sm">{{ t(f.label) }}</span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
             <div v-if="uriPreview" class="rounded-lg border border-surface-200 dark:border-surface-600 p-3">
                 <div class="text-xs text-surface-500 dark:text-surface-400 mb-1">{{ t('ds.connectionString') }}</div>
                 <code class="text-sm break-all text-primary">{{ uriPreview }}</code>
@@ -439,7 +567,7 @@ function selectSubtype(subtype) {
 
         <div class="flex justify-between">
             <Button :label="t('ds.back')" icon="pi pi-chevron-left" :disabled="currentStep === 0" severity="secondary" outlined @click="prevStep" />
-            <Button v-if="currentStep < steps.length - 1" :label="t('ds.next')" icon="pi pi-chevron-right" iconPos="right" @click="nextStep" :disabled="currentStep === 0 && !selectedSubtype" />
+            <Button v-if="currentStep < steps.length - 1" :label="t('ds.next')" icon="pi pi-chevron-right" iconPos="right" @click="nextStep" :disabled="(currentStep === 0 && !selectedSubtype) || (currentStep === 1 && !connForm.name)" />
             <Button v-if="currentStep === steps.length - 1" :label="t('ds.finish')" icon="pi pi-check" :loading="loading" @click="finish" />
         </div>
     </div>

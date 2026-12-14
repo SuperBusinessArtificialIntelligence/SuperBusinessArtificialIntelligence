@@ -3,6 +3,7 @@ import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useToast } from 'primevue/usetoast';
 import { getById, getSchemas, getTables, getColumns, executeQuery, testConnection, deleteDs } from '@/api/datasources';
+import { qrows, pickSchema, mapColumn, mapTable, toPreview, metaErrorMessage } from '@/utils/dsMeta';
 import { t } from '@/i18n';
 
 const route = useRoute();
@@ -14,7 +15,7 @@ const loading = ref(true);
 const activeTab = ref(0);
 
 const connectionInfo = ref({});
-const statusSeverity = { connected: 'success', disconnected: 'warn', error: 'danger' };
+const statusSeverity = { connected: 'success', disconnected: 'warn', error: 'danger', pending: 'info' };
 
 function statusText(status) {
     const map = { connected: 'ds.connected', disconnected: 'ds.disconnected', error: 'ds.error', pending: 'ds.pending' };
@@ -31,6 +32,32 @@ const syncHistory = ref([]);
 const syncStatusSeverity = { success: 'success', failed: 'danger', running: 'info', pending: 'warn' };
 const operationLogs = ref([]);
 
+// 元数据加载状态：失败时页面显示原因与重试入口，而不是空白
+const metaError = ref('');
+const loadingMeta = ref(false);
+
+/** 后端返回 name/typeCode/connConfigJson 等原始字段；此处解析出页面展示所需的连接信息 */
+function applyInfo(info) {
+    let cfg = {};
+    try {
+        cfg = JSON.parse(info.connConfigJson || '{}') || {};
+    } catch (e) {
+        cfg = {};
+    }
+    connectionInfo.value = {
+        ...info,
+        type: info.typeCode || '-',
+        version: info.version || '-',
+        host: cfg.host || cfg.endpoint || cfg.endpointUrl || '-',
+        port: cfg.port || '-',
+        database: cfg.database || cfg.catalog || cfg.project || cfg.bucket || '-',
+        username: cfg.username || '-',
+        ssl: String(cfg.ssl ?? cfg.useSsl ?? 'false') === 'true',
+        status: info.healthStatus === 1 ? 'connected' : info.healthStatus === 0 ? 'error' : 'pending'
+    };
+    return cfg;
+}
+
 function handleTest() {
     testConnection(dsId)
         .then((r) => {
@@ -38,7 +65,7 @@ function handleTest() {
             toast.add({ severity: result.success ? 'success' : 'error', summary: result.success ? t('ds.connSuccess') : t('ds.connFailed'), detail: result.message || (result.success ? t('ds.testPassed') : t('ds.testFailed')), life: 3000 });
             if (result.success) {
                 return getById(dsId).then((r) => {
-                    connectionInfo.value = r.data || {};
+                    applyInfo(r.data || {});
                 });
             }
         })
@@ -59,81 +86,70 @@ function handleDelete() {
         });
 }
 
-onMounted(async () => {
+/** 加载表结构 + 首表数据预览（失败可重试，不影响基本信息展示） */
+async function loadMeta() {
+    metaError.value = '';
+    loadingMeta.value = true;
     try {
-        const [infoRes, schemasRes] = await Promise.all([getById(dsId), getSchemas(dsId)]);
+        const infoRes = await getById(dsId);
+        const cfg = applyInfo(infoRes.data || {});
 
-        connectionInfo.value = infoRes.data || {};
-        const schemas = schemasRes.data || [];
-        const schemaName = schemas.length ? (typeof schemas[0] === 'string' ? schemas[0] : schemas[0].name || schemas[0].schema || '') : '';
+        const schemasRes = await getSchemas(dsId);
+        const schemaName = pickSchema(qrows(schemasRes), cfg);
 
         const tablesRes = await getTables(dsId, schemaName);
-        const rawTables = tablesRes.data || [];
-        tables.value = rawTables.map((t) => ({
-            name: typeof t === 'string' ? t : t.name || t.tableName,
-            rows: t.rows || t.rowCount || 0,
-            size: t.size || t.tableSize || '-',
-            engine: t.engine || '-',
-            columns: t.columns || t.columnCount || 0,
-            indexes: t.indexes || t.indexCount || 0
-        }));
+        tables.value = qrows(tablesRes).map(mapTable);
 
         if (tables.value.length) {
             const firstTable = tables.value[0].name;
             const [colsRes, queryRes] = await Promise.all([getColumns(dsId, schemaName, firstTable), executeQuery(dsId, `SELECT * FROM ${firstTable} LIMIT 20`)]);
-            tableColumns.value[firstTable] = colsRes.data || [];
-            const queryResult = queryRes.data || {};
-            if (queryResult.rows) {
-                previewRows.value = queryResult.rows;
-            } else if (Array.isArray(queryResult)) {
-                previewRows.value = queryResult;
-            }
-            if (queryResult.columns) {
-                previewColumns.value = queryResult.columns.map((c) => ({
-                    field: c.field || c.name || c,
-                    header: c.header || c.label || c.name || c
-                }));
-            } else if (previewRows.value.length) {
-                previewColumns.value = Object.keys(previewRows.value[0]).map((k) => ({ field: k, header: k }));
-            }
+            tableColumns.value[firstTable] = qrows(colsRes).map(mapColumn);
+            const preview = toPreview(queryRes);
+            previewColumns.value = preview.columns;
+            previewRows.value = preview.rows;
         }
+    } catch (e) {
+        console.error('Failed to load datasource metadata', e);
+        metaError.value = metaErrorMessage(e);
+    } finally {
+        loadingMeta.value = false;
+    }
+}
+
+async function handleRefreshPreview() {
+    try {
+        await loadMeta();
+        if (!metaError.value) {
+            toast.add({ severity: 'success', summary: t('ds.refreshed'), detail: t('ds.previewReloaded'), life: 3000 });
+        } else {
+            toast.add({ severity: 'error', summary: t('ds.refreshFailed'), detail: metaError.value, life: 3000 });
+        }
+    } catch (e) {
+        toast.add({ severity: 'error', summary: t('ds.refreshFailed'), detail: e.message || t('ds.unableRefreshPreview'), life: 3000 });
+    }
+}
+
+onMounted(async () => {
+    try {
+        const infoRes = await getById(dsId);
+        applyInfo(infoRes.data || {});
     } catch (e) {
         console.error('Failed to load datasource detail', e);
     } finally {
         loading.value = false;
     }
+    loadMeta();
 });
 
-async function handleRefreshPreview() {
-    try {
-        const schemasRes = await getSchemas(dsId);
-        const schemas = schemasRes.data || [];
-        const schemaName = schemas.length ? (typeof schemas[0] === 'string' ? schemas[0] : schemas[0].name || schemas[0].schema || '') : '';
-        const tablesRes = await getTables(dsId, schemaName);
-        const rawTables = tablesRes.data || [];
-        const firstTable = rawTables.length ? (typeof rawTables[0] === 'string' ? rawTables[0] : rawTables[0].name || rawTables[0].tableName) : '';
-        if (firstTable) {
-            const queryRes = await executeQuery(dsId, `SELECT * FROM ${firstTable} LIMIT 20`);
-            const queryResult = queryRes.data || {};
-            if (queryResult.rows) {
-                previewRows.value = queryResult.rows;
-            } else if (Array.isArray(queryResult)) {
-                previewRows.value = queryResult;
-            }
-            if (queryResult.columns) {
-                previewColumns.value = queryResult.columns.map((c) => ({
-                    field: c.field || c.name || c,
-                    header: c.header || c.label || c.name || c
-                }));
-            } else if (previewRows.value.length) {
-                previewColumns.value = Object.keys(previewRows.value[0]).map((k) => ({ field: k, header: k }));
-            }
-            toast.add({ severity: 'success', summary: t('ds.refreshed'), detail: t('ds.previewReloaded'), life: 3000 });
-        }
-    } catch (e) {
-        console.error('Failed to refresh preview', e);
-        toast.add({ severity: 'error', summary: t('ds.refreshFailed'), detail: e.message || t('ds.unableRefreshPreview'), life: 3000 });
-    }
+function formatRows(v) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n.toLocaleString() : v;
+}
+
+function formatPreviewCell(v) {
+    if (v === null || v === undefined) return '-';
+    if (typeof v === 'object') return JSON.stringify(v);
+    return String(v);
 }
 </script>
 
@@ -145,7 +161,7 @@ async function handleRefreshPreview() {
                     <span class="text-surface-900 dark:text-surface-0 font-medium text-2xl">{{ connectionInfo.name }}</span>
                     <Tag :value="statusText(connectionInfo.status)" :severity="statusSeverity[connectionInfo.status]" rounded />
                 </div>
-                <div class="text-surface-500 dark:text-surface-400 text-sm mt-1">{{ connectionInfo.type }} v{{ connectionInfo.version }} &middot; {{ t('ds.createdByOn', { user: connectionInfo.createdBy, date: connectionInfo.createdAt }) }}</div>
+                <div class="text-surface-500 dark:text-surface-400 text-sm mt-1">{{ connectionInfo.type }} &middot; {{ t('ds.createdByOn', { user: connectionInfo.createdBy, date: connectionInfo.createdAt }) }}</div>
             </div>
             <div class="flex gap-2 mt-3 sm:mt-0">
                 <Button :label="t('ds.testConnection')" icon="pi pi-plug" severity="secondary" outlined size="small" @click="handleTest" />
@@ -205,7 +221,16 @@ async function handleRefreshPreview() {
             </TabPanel>
 
             <TabPanel :header="t('ds.tabTableStructure')">
-                <DataTable :value="tables">
+                <Message v-if="metaError" severity="warn" :closable="false" class="mb-3">
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <span>{{ t('ds.metaLoadFailed') }}：{{ metaError }}</span>
+                        <Button :label="t('ds.retry')" size="small" severity="warn" outlined :loading="loadingMeta" @click="loadMeta" />
+                    </div>
+                </Message>
+                <DataTable :value="tables" :loading="loadingMeta">
+                    <template #empty>
+                        <div class="text-surface-500 dark:text-surface-400 text-sm py-3">{{ metaError ? t('ds.metaLoadFailed') : t('ds.noTables') }}</div>
+                    </template>
                     <Column field="name" :header="t('ds.tableName')" sortable style="min-width: 160px">
                         <template #body="{ data }">
                             <span class="font-medium">{{ data.name }}</span>
@@ -213,7 +238,7 @@ async function handleRefreshPreview() {
                     </Column>
                     <Column field="rows" :header="t('ds.rows')" sortable style="min-width: 100px">
                         <template #body="{ data }">
-                            {{ data.rows.toLocaleString() }}
+                            {{ formatRows(data.rows) }}
                         </template>
                     </Column>
                     <Column field="size" :header="t('ds.size')" sortable style="min-width: 100px" />
@@ -258,14 +283,23 @@ async function handleRefreshPreview() {
                     <span class="text-surface-500 dark:text-surface-400 text-sm">{{ t('ds.showingRows', { n: previewRows.length }) }}</span>
                     <Button icon="pi pi-refresh" text rounded size="small" v-tooltip.top="t('ds.refresh')" @click="handleRefreshPreview" />
                 </div>
-                <DataTable :value="previewRows">
+                <Message v-if="metaError" severity="warn" :closable="false" class="mb-3">
+                    <div class="flex items-center gap-3 flex-wrap">
+                        <span>{{ t('ds.metaLoadFailed') }}：{{ metaError }}</span>
+                        <Button :label="t('ds.retry')" size="small" severity="warn" outlined :loading="loadingMeta" @click="loadMeta" />
+                    </div>
+                </Message>
+                <DataTable :value="previewRows" :loading="loadingMeta">
+                    <template #empty>
+                        <div class="text-surface-500 dark:text-surface-400 text-sm py-3">{{ metaError ? t('ds.metaLoadFailed') : t('ds.noPreviewData') }}</div>
+                    </template>
                     <Column v-for="col in previewColumns" :key="col.field" :field="col.field" :header="col.header" sortable style="min-width: 120px">
                         <template #body="{ data }">
                             <template v-if="col.field === 'is_active'">
                                 <i :class="data.is_active ? 'pi pi-check-circle text-green-500' : 'pi pi-times-circle text-red-400'"></i>
                             </template>
                             <template v-else>
-                                {{ data[col.field] }}
+                                {{ formatPreviewCell(data[col.field]) }}
                             </template>
                         </template>
                     </Column>

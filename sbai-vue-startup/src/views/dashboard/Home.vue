@@ -3,8 +3,9 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { list as listDashboards } from '@/api/dashboards';
 import { list as listDatasources } from '@/api/datasources';
-import { getHealth, getStats } from '@/api/audit';
+import { getHealth, getMonitorStats } from '@/api/audit';
 import { listPipelines } from '@/api/etl';
+import { typeConfig } from '@/config/datasource-types';
 import { t, getLocale } from '@/i18n';
 
 const router = useRouter();
@@ -95,13 +96,15 @@ onUnmounted(() => {
 
 async function loadDashboard() {
     try {
-        const [dsRes, dashRes, healthRes, statsRes, pipeRes] = await Promise.all([listDatasources(), listDashboards(), getHealth(), getStats(), listPipelines()]);
+        const [dsRes, dashRes, healthRes, statsRes, pipeRes] = await Promise.all([listDatasources(), listDashboards(), getHealth(), getMonitorStats(), listPipelines()]);
 
-        const dsList = dsRes.data?.data || [];
-        const dashList = dashRes.data?.data || [];
-        const health = healthRes.data?.data || {};
-        const stats = statsRes.data?.data || {};
-        const pipeList = pipeRes.data?.data || [];
+        // request.js 响应拦截器已返回 body（{code, message, data}），这里只需再取一层 data
+        const dsList = dsRes.data || [];
+        const dashList = dashRes.data || [];
+        const health = healthRes.data || {};
+        const healthComponents = health.components || {};
+        const stats = statsRes.data || {};
+        const pipeList = pipeRes.data || [];
 
         kpiCards.value = [
             { label: t('dashboard.kpiDataSources'), value: String(dsList.length), change: '+12%', icon: 'pi pi-database', color: 'text-blue-500', bg: 'bg-blue-50 dark:bg-blue-500/10', trend: 'up' },
@@ -110,34 +113,46 @@ async function loadDashboard() {
             { label: t('dashboard.kpiReports'), value: String(stats.reports || 0), change: '+15%', icon: 'pi pi-file', color: 'text-orange-500', bg: 'bg-orange-50 dark:bg-orange-500/10', trend: 'up' }
         ];
 
-        const connected = dsList.filter((d) => d.status === 'connected').length;
-        const disconnected = dsList.filter((d) => d.status === 'disconnected').length;
-        const errorCount = dsList.filter((d) => d.status === 'error').length;
-        const pending = dsList.filter((d) => !d.status || d.status === 'pending').length;
+        // 后端 healthStatus：1-正常，0-异常
+        const connected = dsList.filter((d) => d.healthStatus === 1).length;
+        const disconnected = 0;
+        const errorCount = dsList.filter((d) => d.healthStatus !== 1).length;
+        const pending = 0;
         connectionPieData.value = {
             labels: [t('dashboard.connected'), t('dashboard.disconnected'), t('dashboard.error'), t('dashboard.pending')],
             datasets: [{ data: [connected, disconnected, errorCount, pending], backgroundColor: ['#22c55e', '#ef4444', '#f59e0b', '#94a3b8'], borderWidth: 0 }]
         };
 
-        etlTasks.value = pipeList.map((p) => ({
-            name: p.name,
-            progress: p.progress || 0,
-            status: p.status || 'Pending',
-            color: p.status === 'Running' ? 'bg-blue-500' : p.status === 'Completed' || p.status === 'Success' ? 'bg-green-500' : 'bg-gray-400'
-        }));
+        // 后端 ETL pipeline status：0-草稿 1-运行中 2-完成 3-失败
+        const etlStatusMap = {
+            0: { label: t('dashboard.etlDraft'), severity: 'secondary', color: 'bg-gray-400' },
+            1: { label: t('dashboard.etlRunning'), severity: 'info', color: 'bg-blue-500' },
+            2: { label: t('dashboard.etlDone'), severity: 'success', color: 'bg-green-500' },
+            3: { label: t('dashboard.etlFailed'), severity: 'danger', color: 'bg-red-500' }
+        };
+        etlTasks.value = pipeList.slice(0, 6).map((p) => {
+            const s = etlStatusMap[p.status] || etlStatusMap[0];
+            return {
+                name: p.name,
+                progress: p.progress || 0,
+                status: s.label,
+                severity: s.severity,
+                color: s.color
+            };
+        });
 
         systemHealthItems.value = [
-            { label: t('dashboard.cpuUsage'), value: health.cpu || health.cpuUsage || 0, max: 100, color: '#22c55e' },
-            { label: t('dashboard.memory'), value: health.memory || health.memoryUsage || 0, max: 100, color: '#f59e0b' },
-            { label: t('dashboard.diskIo'), value: health.disk || health.diskUsage || 0, max: 100, color: '#22c55e' },
-            { label: t('dashboard.network'), value: health.network || health.networkUsage || 0, max: 100, color: '#06b6d4' }
+            { label: t('dashboard.cpuUsage'), value: healthComponents.cpu || 0, max: 100, color: '#22c55e' },
+            { label: t('dashboard.memory'), value: healthComponents.memory || 0, max: 100, color: '#f59e0b' },
+            { label: t('dashboard.diskIo'), value: healthComponents.disk || 0, max: 100, color: '#22c55e' },
+            { label: t('dashboard.network'), value: healthComponents.network || 0, max: 100, color: '#06b6d4' }
         ];
 
         recentAccess.value = dsList.slice(0, 4).map((d) => ({
             name: d.name,
-            icon: d.type === 'mysql' || d.type === 'postgresql' ? 'pi pi-database' : 'pi pi-database',
-            time: d.updatedAt || d.updated_at || t('dashboard.recent'),
-            color: d.status === 'connected' ? 'text-green-500' : 'text-blue-500'
+            icon: 'pi pi-database',
+            time: d.updatedAt || d.createdAt || t('dashboard.recent'),
+            color: d.healthStatus === 1 ? 'text-green-500' : 'text-blue-500'
         }));
 
         favorites.value = dashList.slice(0, 3).map((d) => ({
@@ -145,7 +160,7 @@ async function loadDashboard() {
             icon: 'pi pi-star-fill'
         }));
 
-        const typeNames = [...new Set(dsList.map((d) => d.typeLabel || d.type))];
+        const typeNames = [...new Set(dsList.map((d) => typeConfig(d.typeCode)?.label || d.typeCode))];
         commonSources.value = typeNames
             .filter(Boolean)
             .slice(0, 4)
@@ -259,7 +274,7 @@ async function loadDashboard() {
                             <div v-for="task in etlTasks" :key="task.name" class="flex flex-col gap-1">
                                 <div class="flex items-center justify-between text-sm">
                                     <span class="text-surface-700 dark:text-surface-200 truncate">{{ task.name }}</span>
-                                    <Tag :value="task.status" :severity="task.status === 'Completed' ? 'success' : task.status === 'Running' ? 'info' : 'secondary'" rounded />
+                                    <Tag :value="task.status" :severity="task.severity" rounded />
                                 </div>
                                 <ProgressBar :value="task.progress" :showValue="false" style="height: 6px" />
                             </div>

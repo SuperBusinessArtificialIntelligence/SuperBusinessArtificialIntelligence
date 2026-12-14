@@ -114,7 +114,11 @@ public class DataSourceController {
     public ApiResponse<QueryResult> schemas(@PathVariable Long id) {
         SqlExecuteRequest req = new SqlExecuteRequest();
         req.setDataSourceId(id);
-        req.setSql("SELECT schema_name FROM information_schema.schemata ORDER BY schema_name");
+        if (isMysqlFamily(id)) {
+            req.setSql("SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema','mysql','performance_schema','sys') ORDER BY schema_name");
+        } else {
+            req.setSql("SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('pg_catalog','information_schema','pg_toast') ORDER BY schema_name");
+        }
         return ApiResponse.ok(dataSourceService.query(req));
     }
 
@@ -124,9 +128,17 @@ public class DataSourceController {
         SqlExecuteRequest req = new SqlExecuteRequest();
         req.setDataSourceId(id);
         String schemaName = schema == null || schema.isBlank() ? null : schema.replace("'", "");
-        req.setSql(schemaName == null
-            ? "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('information_schema','pg_catalog','mysql','performance_schema','sys') ORDER BY table_schema, table_name"
-            : "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema = '" + schemaName + "' ORDER BY table_name");
+        if (isMysqlFamily(id)) {
+            String schemaFilter = schemaName == null
+                ? "table_schema NOT IN ('information_schema','mysql','performance_schema','sys')"
+                : "table_schema = '" + schemaName + "'";
+            req.setSql("SELECT table_schema, table_name, table_rows, data_length, engine FROM information_schema.tables WHERE "
+                + schemaFilter + " ORDER BY table_schema, table_name");
+        } else {
+            req.setSql(schemaName == null
+                ? "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema NOT IN ('information_schema','pg_catalog','mysql','performance_schema','sys') ORDER BY table_schema, table_name"
+                : "SELECT table_schema, table_name FROM information_schema.tables WHERE table_schema = '" + schemaName + "' ORDER BY table_name");
+        }
         return ApiResponse.ok(dataSourceService.query(req));
     }
 
@@ -136,11 +148,44 @@ public class DataSourceController {
                                             @RequestParam String table) {
         SqlExecuteRequest req = new SqlExecuteRequest();
         req.setDataSourceId(id);
-        String schemaName = schema == null || schema.isBlank() ? "public" : schema.replace("'", "");
+        String schemaName = schema == null || schema.isBlank() ? defaultSchema(id) : schema.replace("'", "");
         String tableName = table.replace("'", "");
-        req.setSql("SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = '"
-            + schemaName + "' AND table_name = '" + tableName + "' ORDER BY ordinal_position");
+        if (isMysqlFamily(id)) {
+            req.setSql("SELECT column_name, data_type, is_nullable, column_key, column_default, column_comment FROM information_schema.columns WHERE table_schema = '"
+                + schemaName + "' AND table_name = '" + tableName + "' ORDER BY ordinal_position");
+        } else {
+            req.setSql("SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = '"
+                + schemaName + "' AND table_name = '" + tableName + "' ORDER BY ordinal_position");
+        }
         return ApiResponse.ok(dataSourceService.query(req));
+    }
+
+    /** MySQL 协议家族（information_schema 提供 table_rows/engine/column_key/column_comment） */
+    private boolean isMysqlFamily(Long id) {
+        try {
+            DataSourceConfig ds = dataSourceService.get(id);
+            String code = ds == null ? null : ds.getTypeCode();
+            return code != null && code.toLowerCase().matches(
+                "(mysql|mariadb|tidb|oceanbase|polardb|greatsql|singlestore|aurora|cloud_sql|aliyun_rds|tencent_cdb|huawei_rds|baidu_bch|doris|starrocks)");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 未显式传 schema 时的默认 Schema：MySQL 家族用配置的库名，其余用 public */
+    private String defaultSchema(Long id) {
+        if (isMysqlFamily(id)) {
+            try {
+                DataSourceConfig ds = dataSourceService.get(id);
+                com.fasterxml.jackson.databind.JsonNode node =
+                    new com.fasterxml.jackson.databind.ObjectMapper().readTree(ds.getConnConfigJson());
+                String db = node.path("database").asText("");
+                return db.isBlank() ? null : db;
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        return "public";
     }
 
     // ==================== 数据源访问控制（ACL，仅管理员） ====================

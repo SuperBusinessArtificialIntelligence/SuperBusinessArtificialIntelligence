@@ -918,3 +918,127 @@ export const connectionPreview = (code, values) => {
 
 // 数据源总数统计
 export const DATASOURCE_COUNT = Object.keys(DATASOURCE_TYPES).length;
+
+// ═══════════════════════════════════════════════════════════════
+// Superset 风格：内置支持的核心数据源（新建向导第 1 步置顶展示）
+// ═══════════════════════════════════════════════════════════════
+export const SUPPORTED_TYPES = [
+    { code: 'MYSQL', desc: '高性能 MySQL 连接器，支持 SSL 与连接池调优' },
+    { code: 'POSTGRESQL', desc: '功能完整的 PostgreSQL 连接器，支持复杂查询' },
+    { code: 'ORACLE', desc: '支持服务名 (Service Name) 的 Oracle 连接' },
+    { code: 'SQLSERVER', desc: 'Microsoft SQL Server / Azure SQL 数据库' },
+    { code: 'CLICKHOUSE', desc: '高性能列式 OLAP 分析数据库' },
+    { code: 'DORIS', desc: 'Apache Doris MPP 分析型数据库' },
+    { code: 'STARROCKS', desc: 'StarRocks 极速分析型数据库' },
+    { code: 'MONGODB', desc: '文档型 NoSQL 数据库连接器' },
+    { code: 'REDIS', desc: '内存键值缓存数据库' },
+    { code: 'ELASTICSEARCH', desc: '分布式搜索与分析引擎' },
+    { code: 'KAFKA', desc: '分布式流式消息队列' },
+    { code: 'HIVE', desc: 'Apache Hive 数据仓库（Thrift 协议）' },
+    { code: 'TRINO', desc: '分布式 SQL 查询引擎' },
+    { code: 'SNOWFLAKE', desc: 'Snowflake 云数据仓库' },
+    { code: 'BIGQUERY', desc: 'Google BigQuery 云数据仓库' },
+    { code: 'REDSHIFT', desc: 'AWS Redshift 云数据仓库' },
+    { code: 'DATABRICKS', desc: 'Databricks SQL 数据仓库' },
+    { code: 'DMDB', desc: '信创：达梦 DM8 国产数据库' },
+    { code: 'KINGBASE', desc: '信创：人大金仓 KingbaseES 国产数据库' },
+    { code: 'EXCEL', desc: '读取 Excel 工作簿文件' },
+    { code: 'CSV', desc: '读取 CSV 文本文件' },
+    { code: 'RESTAPI', desc: 'RESTful HTTP 接口数据' }
+];
+
+// ═══════════════════════════════════════════════════════════════
+// 每个数据源的初始化默认值（对标 Superset DatabaseModal）
+// 选型后自动预填：连接名称 = 数据源名称、host = localhost、默认端口与库名
+// ═══════════════════════════════════════════════════════════════
+const FIELD_DEFAULTS = {
+    MYSQL: { database: 'mysql' },
+    MARIADB: { database: 'mysql' },
+    TIDB: { database: 'test' },
+    OCEANBASE: { database: 'test' },
+    POLARDB: { database: 'mysql' },
+    GREATSQL: { database: 'mysql' },
+    SINGLESTORE: { database: 'memsql' },
+    POSTGRESQL: { database: 'postgres' },
+    OPENGAUSS: { database: 'postgres' },
+    TIMESCALEDB: { database: 'postgres' },
+    GREENPLUM: { database: 'postgres' },
+    COCKROACHDB: { database: 'defaultdb' },
+    ALLOYDB: { database: 'postgres' },
+    MATERIALIZE: { database: 'materialize' },
+    HOLOGRES: { database: 'postgres' },
+    AURORA: { database: 'mysql' },
+    CLOUD_SQL: { database: 'mysql' },
+    ALIYUN_RDS: { database: 'mysql' },
+    TENCENT_CDB: { database: 'mysql' },
+    HUAWEI_RDS: { database: 'mysql' },
+    BAIDU_BCH: { database: 'mysql' },
+    ORACLE: { database: 'ORCL' },
+    SHENSHI: { database: 'ORCL' },
+    SQLSERVER: { database: 'master' },
+    AZURE_SQL: { database: 'master' },
+    AZURE_SYNAPSE: { database: 'master' },
+    EZSQL: { database: 'master' },
+    REDSHIFT: { database: 'dev' },
+    SNOWFLAKE: { database: 'DEMO_DB' },
+    CLICKHOUSE: { database: 'default' },
+    HIVE: { database: 'default' },
+    SPARKSQL: { database: 'default' },
+    IMPALA: { database: 'default' },
+    DRUID: { database: 'druid' },
+    PINOT: { database: 'default' },
+    KYLIN: { project: 'learn_kylin' },
+    PRESTO: { catalog: 'hive' },
+    TRINO: { catalog: 'hive' },
+    MONGODB: { database: 'test' },
+    DOCDB: { database: 'test' },
+    COUCHBASE: { bucket: 'travel-sample' },
+    NEO4J: { database: 'neo4j' },
+    ARANGODB: { database: '_system' },
+    REDIS: { database: '0' },
+    VALKEY: { database: '0' },
+    KEYDB: { database: '0' },
+    CASSANDRA: { database: 'system' },
+    SCYLLADB: { database: 'system' },
+    AZURE_COSMOSDB: { database: 'test' },
+    POSTGIS: { database: 'gis' },
+    INFLUXDB: { database: 'mydb' }
+};
+
+/**
+ * 按数据源类型初始化向导表单（Superset 风格）：
+ * - 连接名称默认以数据源名称命名（如选择 MySQL → 连接名 "MySQL"）
+ * - host 预填 localhost，端口预填该类型默认端口
+ * - 库名/Schema/Catalog 等按类型预填常用默认值
+ * @param {string} code 数据源类型编码（大小写不敏感）
+ * @returns {Object|null} 初始表单值
+ */
+export function initFormValues(code) {
+    const cfg = typeConfig(code);
+    if (!cfg) return null;
+    const form = { name: cfg.name };
+    cfg.fields.forEach((f) => {
+        if (f.default !== undefined) form[f.key] = f.default;
+        else if (f.type === 'switch') form[f.key] = false;
+        else if (f.type === 'number') form[f.key] = cfg.defaultPort != null ? String(cfg.defaultPort) : '';
+        else form[f.key] = '';
+    });
+    const defaults = FIELD_DEFAULTS[cfg.code] || {};
+    Object.entries(defaults).forEach(([k, v]) => {
+        if (form[k] === '' || form[k] === undefined || form[k] == null) form[k] = v;
+    });
+    // 仅有 host 字段的类型才预填 localhost
+    if ('host' in form && !form.host) form.host = 'localhost';
+    return form;
+}
+
+/**
+ * 数据源类型模糊搜索（按名称 / 编码，大小写不敏感）
+ */
+export function searchTypes(keyword) {
+    const kw = String(keyword || '')
+        .trim()
+        .toLowerCase();
+    if (!kw) return [];
+    return Object.values(DATASOURCE_TYPES).filter((t) => t.name.toLowerCase().includes(kw) || t.code.toLowerCase().includes(kw));
+}

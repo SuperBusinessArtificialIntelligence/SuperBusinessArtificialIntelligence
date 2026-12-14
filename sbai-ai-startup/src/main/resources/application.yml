@@ -14,7 +14,7 @@ spring:
       # --spring.datasource.druid.url/username/password 或 SPRING_DATASOURCE_DRUID_*）
       url: ${SBAI_DB_URL:jdbc:mysql://localhost:3306/sbai_master?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
       username: ${SBAI_DB_USERNAME:root}
-      password: ${SBAI_DB_PASSWORD:}
+      password: ${SBAI_DB_PASSWORD:password}
       driver-class-name: com.mysql.cj.jdbc.Driver
       initial-size: 5
       min-idle: 5

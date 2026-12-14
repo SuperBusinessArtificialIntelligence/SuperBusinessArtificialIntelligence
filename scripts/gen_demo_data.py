@@ -111,7 +111,7 @@ for uid in range(1, 101):
          "last_login_at", "created_by", "created_at", "deleted"],
         [uid, uname, BCRYPT, dname, f"{uname}@sbai.demo",
          f"13{uid % 100:08d}", f"https://sbai.demo/avatar/{uid}.png", 1, 0,
-         dt(730), 0, dt(uid * 3, 10, 30), "demo-setup", dt(uid * 2), 0])
+         None, 0, dt(uid * 3, 10, 30), "demo-setup", dt(uid * 2), 0])
 
 # ---------- 3. t_user_role（200 条） ----------
 section("t_user_role（100 行 ROLE_USER + 60 行 ROLE_ANALYST + 40 行 ROLE_ADMIN）")
